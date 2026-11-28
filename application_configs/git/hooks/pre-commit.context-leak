@@ -35,6 +35,21 @@ TOP="$(git rev-parse --show-toplevel)"
 # then on PATH. Fails closed like the hook it replaced: no framework, no
 # commit, so a missing linter is red rather than silently skipped.
 if [ -f "$TOP/.pre-commit-config.yaml" ]; then
+    # pre-commit clones its hook repos into its own cache, which does not carry
+    # this checkout's core.sshCommand, so a private hook repo in the checkout's
+    # own GitHub org was fetched anonymously over https and failed. Fetch that
+    # org's hook repos over ssh with the key this checkout already uses; repos
+    # in any other org, and checkouts with no pinned key, are left alone. No
+    # token is involved.
+    SSH_CMD="$(git -C "$TOP" config --get core.sshCommand 2>/dev/null)"
+    ORG="$(git -C "$TOP" remote get-url origin 2>/dev/null | sed -nE 's#^(git@|ssh://git@|https://)github\.com[:/]([^/]+)/.*#\2#p')"
+    if [ -n "$SSH_CMD" ] && [ -n "$ORG" ]; then
+        GIT_SSH_COMMAND="$SSH_CMD"
+        GIT_CONFIG_COUNT=1
+        GIT_CONFIG_KEY_0="url.git@github.com:$ORG/.insteadOf"
+        GIT_CONFIG_VALUE_0="https://github.com/$ORG/"
+        export GIT_SSH_COMMAND GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+    fi
     for PRE_COMMIT in "$TOP/.venv/bin/pre-commit" "$TOP/.venv/Scripts/pre-commit.exe" "$(command -v pre-commit 2>/dev/null)"; do
         if [ -n "$PRE_COMMIT" ] && [ -x "$PRE_COMMIT" ]; then
             cd "$TOP" && exec "$PRE_COMMIT" run

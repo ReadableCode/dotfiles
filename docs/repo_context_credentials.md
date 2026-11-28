@@ -242,7 +242,10 @@ a commit on the default branch, which is why the title is checked. The
 pre-commit hook scans only the staged content, skipping binary files, and fails closed, then
 runs the repo's own pre-commit framework checks when it has a
 `.pre-commit-config.yaml`, so replacing the hook `pre-commit install` wrote
-loses nothing. The checker runs on the interpreter in dotfiles' own `.venv`
+loses nothing. pre-commit clones hook repos into its own cache without the
+checkout's `core.sshCommand`, so the hook fetches hook repos in the checkout's
+own GitHub org over ssh with that same key; a private hook repo in a work org
+otherwise failed anonymously over https. No token is involved. The checker runs on the interpreter in dotfiles' own `.venv`
 (deploy is `uv run` there, so every machine with the hook has it); it never
 takes `python3` from `PATH`, which on Windows is the Microsoft Store alias
 that only prints an install prompt and killed every commit made from VS Code.

@@ -1122,6 +1122,34 @@ def test_update_pr_sends_only_what_was_given(monkeypatch, capsys, tmp_path):
     assert json.loads(out.strip().splitlines()[-1])["updated"] == ["body"]
 
 
+def test_update_pr_adds_labels_on_the_issues_endpoint(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    calls = []
+
+    def fake_http_json(method, url, headers, payload=None, **kwargs):
+        calls.append((method, url, payload))
+        return {"number": 7, "html_url": "https://github.com/acme/widgets/pull/7", "title": "kept"}
+
+    monkeypatch.setattr(ticket_pr, "http_json", fake_http_json)
+    out = _run_cli(
+        ["update-pr", "--repo", "acme/widgets", "--pr", "7", "--label", "tribe: x", "--label", "squad: y"],
+        monkeypatch,
+        capsys,
+    )
+    assert calls == [
+        ("POST", "https://api.github.com/repos/acme/widgets/issues/7/labels", {"labels": ["tribe: x", "squad: y"]}),
+        ("GET", "https://api.github.com/repos/acme/widgets/pulls/7", None),
+    ]
+    assert json.loads(out.strip().splitlines()[-1])["updated"] == ["labels"]
+
+
+def test_update_pr_bitbucket_label_is_github_only(monkeypatch, capsys):
+    monkeypatch.setenv("BITBUCKET_USER", "me@example.com")
+    monkeypatch.setenv("BITBUCKET_TOKEN", "tok")
+    with pytest.raises(SystemExit, match="--label is GitHub-only"):
+        _run_cli(["update-pr", "--repo", "bitbucket:ws/slug", "--pr", "7", "--label", "x"], monkeypatch, capsys)
+
+
 def test_update_pr_closes_without_merging(monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_TOKEN", "t")
     calls = []

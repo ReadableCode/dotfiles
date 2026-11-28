@@ -2504,14 +2504,17 @@ def cmd_update_pr(args):
     what a reviewer reads first; this rewrites it in place rather than burying
     a correction in the comments. --state closed parks a PR without merging
     (the branch and its commits stay); --state open reopens it. --ready takes
-    a draft out of draft without requesting anyone's review.
+    a draft out of draft without requesting anyone's review. --label adds
+    labels (GitHub only), for a required label the PR was opened without.
     """
     provider, repo = repo_spec(args.repo)
     body = body_text(args) if (args.body or args.body_file) else None
-    if args.title is None and body is None and args.state is None and not args.ready:
-        raise SystemExit("update-pr needs --title, --body/--body-file, --state and/or --ready")
+    if args.title is None and body is None and args.state is None and not args.ready and not args.label:
+        raise SystemExit("update-pr needs --title, --body/--body-file, --state, --ready and/or --label")
     refuse_leaks({"title": args.title, "body": body}, repo=repo)
     if provider == "bitbucket":
+        if args.label:
+            raise SystemExit("--label is GitHub-only")
         _update_pr_bitbucket(args, repo, body)
         return
     payload = {}
@@ -2521,7 +2524,7 @@ def cmd_update_pr(args):
         payload["body"] = body
     if args.state is not None:
         payload["state"] = args.state
-    updated = sorted(payload) + (["ready"] if args.ready else [])
+    updated = sorted(payload) + (["ready"] if args.ready else []) + (["labels"] if args.label else [])
     headers = github_headers()
     number = args.pr or resolve_pr(repo, headers, None)["number"]
     if args.ready:
@@ -2534,12 +2537,21 @@ def cmd_update_pr(args):
     pull = None
     if payload:
         pull = http_json("PATCH", f"{GITHUB_API}/repos/{repo}/pulls/{number}", headers, payload, dry_run=args.dry_run)
+    if args.label:
+        # Labels live on the issues endpoint; POST adds them and keeps the ones already there.
+        http_json(
+            "POST",
+            f"{GITHUB_API}/repos/{repo}/issues/{number}/labels",
+            headers,
+            payload={"labels": args.label},
+            dry_run=args.dry_run,
+        )
     if args.dry_run:
         emit("dry run", {"pr": number, "updated": updated})
         return
-    if args.ready:
+    if args.ready or pull is None:
         pull = http_json("GET", f"{GITHUB_API}/repos/{repo}/pulls/{number}", headers)
-        if pull.get("draft"):
+        if args.ready and pull.get("draft"):
             raise SystemExit(f"PR #{number} is still marked draft after the ready-for-review mutation")
     emit(
         f"PR #{number} updated: {', '.join(updated)}",
@@ -2841,6 +2853,9 @@ def build_parser():
     update_pr.add_argument("--body-file", help="file containing the new description")
     update_pr.add_argument("--state", choices=["open", "closed"], help="close a PR without merging, or reopen it")
     update_pr.add_argument("--ready", action="store_true", help="take a draft PR out of draft, requesting no reviews")
+    update_pr.add_argument(
+        "--label", action="append", default=[], help="label to add, keeping existing ones; repeatable (GitHub only)"
+    )
     update_pr.set_defaults(func=cmd_update_pr)
 
     archive = sub.add_parser("archive-repo", help="archive a GitHub repo (read-only, kept), or unarchive it")
