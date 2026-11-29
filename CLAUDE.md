@@ -57,10 +57,11 @@ is the one-paragraph orientation so an agent knows which file to open.
   (`/etc/nut/*.conf` on the UPS pis), placed through `sudo -n`, checked by
   content hash and owner/mode, with a `reload:` command run after a change;
   a `method: copy` entry is a user-owned copy; a `method: ingest` entry
-  deploys nothing and, on envy only, copies the machine's own file into the
-  repo to be committed by hand (T3 Code's settings and keybindings, which the
-  app rewrites itself: the personal overlay keeps that record in
-  `personal_credentials/t3code/` and this repo holds no copy); everything
+  deploys nothing and, on fuji only, copies the machine's own file or folder
+  into the repo to be committed by hand (T3 Code's settings and keybindings
+  and the Stream Deck profiles, which their apps rewrite themselves: the
+  personal overlay keeps those records in `personal_credentials/t3code/` and
+  `personal_credentials/streamdeck/` and this repo holds no copy); everything
   else is a link. A removals line with `keep_copy: true` replaces a retired
   link with a regular file of the same content instead of deleting the path,
   taking the content from git history when the link's target is already gone.
@@ -73,12 +74,12 @@ is the one-paragraph orientation so an agent knows which file to open.
 - **`deploy_map.py`** — redraws the fleet-wide deployment map (every entry x
   every machine, interactive page plus the same facts as diffable text) from
   those same plans on every deploy, into `generated/deploy_map.{html,txt}` in the personal
-  credentials repo - only on host `envy` (`MAP_HOST`, which is
+  credentials repo - only on host `fuji` (`MAP_HOST`, which is
   `deploy_configs.WORKTREE_HOST`, the one machine a deploy may leave with a
   dirty checkout; `on_drift: adopt` and `method: ingest` act there only for
   the same reason - any other machine writing tracked files blocks its own
   next pull).
-  Its Claude tab lists every slash command and skill on envy by context,
+  Its Claude tab lists every slash command and skill on fuji by context,
   with the file that defines each and where it is available.
   Template `templates/deploy_map.html`; both must stay context-agnostic
   because the rendered map names every machine and client at once.
@@ -88,7 +89,7 @@ is the one-paragraph orientation so an agent knows which file to open.
   as overlay manifests; `--print` names every repo scanned). Each context's
   overlay then links its file into that context's checkouts as
   `<repo>/.mcp.json`, so a session registers only its own context's servers
-  (the pre-2026-09-02 single `~/.mcp.json` loaded every context everywhere).
+  (one shared `~/.mcp.json` would load every context everywhere).
   Only contexts some loaded entry links get a file: a machine holding a
   context's declaration but not the overlay that consumes it generates
   nothing for it.
@@ -173,9 +174,9 @@ is the one-paragraph orientation so an agent knows which file to open.
   by `/sweep_worktrees`. Doc: `docs/repo_init_worktree.md`.
 - **`t3_state.py`** — the one reader of T3 Code's private thread state
   (`~/.t3/userdata/statev2.sqlite`, read-only): each worktree's thread and
-  its verdict (`active` / `unsettled` / `settled` / `deleted`). T3 moved to
-  that file from `state.sqlite` on 2026-10-16 and left the old one frozen, so
-  nothing may read it. Used by `sweep_worktrees.py`.
+  its verdict (`active` / `unsettled` / `settled` / `deleted`). The older
+  `state.sqlite` beside it is frozen, so nothing may read it. Used by
+  `sweep_worktrees.py`.
 - **`context_leak_check.py`** — refuses one context's identifiers inside
   another: derives each context's identifiers from its own credentials repo
   (so this file names none), forbids them in every other repo, and forbids
@@ -329,10 +330,8 @@ is the one-paragraph orientation so an agent knows which file to open.
 
 Cron is **not** managed here. A host with scheduled jobs declares them in the
 repo that owns that host's deploy, and that repo's deploy script installs the
-file verbatim — see `docs/homelab_deployments.md`. The old `triggers/`
-crontab snapshots and `scripts/crontab_extractor.sh` were removed (2026-08-14):
-they were extract-only, and every personal-fleet snapshot held either nothing
-or the stock OS default.
+file verbatim — see `homelab_deployments.md` in the private `personal_dev`
+repo's `docs/`. This repo holds no crontab snapshots.
 
 ## Python environment & tooling
 
@@ -347,12 +346,12 @@ Lint / format / type-check (all config in `pyproject.toml`):
 
 ```bash
 uv run ruff format .         # the formatter; line-length 120
-uv run ruff check --fix .    # lint + import sorting (replaced flake8 + isort)
+uv run ruff check --fix .    # lint + import sorting
 uv run mypy .                # ignore_missing_imports = true
 ```
 
-`ruff` replaced `flake8` and `isort` on 2026-09-19, along with `.flake8`,
-`.isort.cfg` and a dead `[tool.flake8]` block. The pre-push hook runs the
+`ruff` is the formatter, the linter and the import sorter; there is no
+`flake8`, `isort`, `.flake8` or `.isort.cfg`. The pre-push hook runs the
 `--check` forms of these plus `pytest`; see `docs/howto_formatting.md`.
 
 ## Tests
@@ -407,8 +406,10 @@ Path setup lives in the repo-root `conftest.py`; don't re-add per-file
 - Drive the running Hammerspoon with `hs -c '...' </dev/null` or
   `hs -s <<'EOF'`; with stdin left open the call never returns.
 - New docs: add a `docs/<prefix>_<topic>.md`, one topic per file, using one
-  of the existing prefix families (`repo_`, `setup_`, `homelab_`, `howto_`,
-  `plan_`) and add it to `docs/README.md`.
+  of the existing prefix families (`repo_`, `setup_`, `howto_`, `plan_`) and
+  add it to `docs/README.md`. A doc that describes the homelab itself (hosts,
+  addresses, access, deployments, drives) goes in `personal_dev/docs/` as
+  `homelab_<topic>.md`, never here: this repo is public.
 - `docs/setup_*.md` read start to finish as the steps to set up a machine:
   say what is needed and when (install X if you want it and have N GB free),
   never a log of what happened on a machine and the change it led to. Machine
@@ -417,9 +418,8 @@ Path setup lives in the repo-root `conftest.py`; don't re-add per-file
   length (120), so match intent and naming rather than hand-wrapping.
 - **Commit messages**: plain lowercase description of the change, matching the
   existing `git log` style ("update t3 setup", "improve deploy harnesses").
-  No scope/app-name prefixes ("t3code:", "feat:", tool names) — a 2026-08-05
-  agent session prefixed a day of commits with `t3code:` and it reads like
-  the app branded the history.
+  No scope/app-name prefixes ("t3code:", "feat:", tool names): a prefix reads
+  like the app branded the history.
 - Don't commit secrets. `.env` and credential files are gitignored — keep them
   that way.
 

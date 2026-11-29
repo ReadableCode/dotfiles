@@ -186,10 +186,9 @@ own thread state in `~/.t3/userdata/statev2.sqlite`, read through
 `orchestration_v2_projection_threads` carries `worktreePath`, `branch`,
 `settledAt` and `settledOverride` in its `payload_json`, and `deleted_at`;
 `orchestration_v2_projection_provider_sessions` carries the live `status`. T3
-moved to that file on 2026-10-16 (server 0.1.0); the old `state.sqlite`, and the
-`projection_threads` tables imported into the new one, stay frozen at the
-migration, so reading them would make every newer thread's worktree an
-`orphan`. That gives one verdict per worktree:
+server 0.1.0 and later write only that file; the older `state.sqlite`, and the
+`projection_threads` tables imported into the new one, are frozen, so reading
+them would make every newer thread's worktree an `orphan`. That gives one verdict per worktree:
 
 | Verdict | Condition | Candidate? |
 |---------|-----------|------------|

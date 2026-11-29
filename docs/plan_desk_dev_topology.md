@@ -1,150 +1,142 @@
-# Plan: Desk and Dev Topology
+# Desk and Dev Topology
 
-Status: planning (Aug 2026, dev target revised Sep 2026). This documents the
-target layout for the desk and where personal dev compute should live, plus
-the options still being weighed.
+The desk, the machines around it and what each one is for, as it stands. Open
+items are at the end.
 
 ## Goals
 
-- Walk up to the desk any time and work immediately — nothing depends on
-  undocking the laptop from the backpack.
+- Walk up to the desk any time and work immediately. Nothing depends on
+  undocking a laptop.
 - Drive a personal machine and each work-context machine all day without
-  remote desktop for real work (screen streaming is too laggy).
-- Pick up the same terminal/agent sessions later from the MacBook, from
+  remote desktop for real work. Screen streaming is too laggy.
+- Pick up the same terminal and agent sessions later from the MacBook, from
   anywhere.
-- Relieve memory pressure on Envy (M4 Mac mini, 16 GB), which is the
-  permanent desk console.
+- The desk machine carries the console load without swapping.
 
-## Findings
+## Machines and roles
 
-- Envy's console workload is irreducible: two browser profiles with standing
-  tabs (PR watching, calendars), a second browser required for one work
-  context, chat/meeting apps, screen sharing, VNC/KVM viewers, and media to
-  the paired headphones. Swap ran ~7.6 GB during a normal workday.
-- That swap was mostly local dev, not the console stack. Resident totals for
-  VS Code, Claude Code and interpreters (~1.5-2 GB) hid it: VS Code's Python
-  tool extensions (black-formatter, isort, flake8, mypy-type-checker) start
-  one runner per workspace folder, and idle runners sit compressed or swapped
-  rather than resident. Measured 2026-09-10 with
-  `top -stats pid,command,mem,cmprs`: a 54-folder workspace ran 162 runner
-  processes holding ~7.1 GB compressed, against 7.7 GB of swap. Local dev is
-  the largest load and the only movable one, and it is the bursty allocator
-  (builds, tests, agent subprocesses) that spikes during meetings. Any future
-  container work would multiply it.
-- Work-context dev already runs on each context's own hardware via VS Code
-  Remote; sessions that live on the target machine are what make
-  desk-to-laptop handoff seamless. The same pattern should apply to personal
-  dev.
-- The MacBook's dual-monitor trouble is the video path, not the machine:
-  macOS rejects MST fan-out and KVM EDID re-training. The Mac's dock video
-  must go straight to spare monitor inputs; the KVM handles keyboard/mouse
-  only.
+| Machine | Role |
+|---|---|
+| Fuji (Mac Studio, M5 Max, 36 GB, 512 GB) | The desk workstation. Holds every VS Code workspace, builds for iOS with the full Xcode install, and has the Stream Deck. |
+| Envy (Mac mini, M4, 16 GB) | Stays on, mostly as the machine agents run on. |
+| MacBook | The portable. Attaches to the same remote sessions over Tailscale when away. |
+| JasonZephyrus (ROG Zephyrus G14, Fedora) | Remote personal dev target and always-on agent server. |
+| RyzenWhite (Windows desktop, 64 GB) | The Windows machine at the desk. |
 
-## Desk layout (settled)
+Fuji is set up as a new Mac from these repos, with no migration and no restore
+(`docs/setup_mac_workstation.md`). Its internal disk is big enough that
+nothing is redirected to an external SSD (`docs/setup_xcode_beta.md` has the
+internal-only layout).
 
-- Monitors do the video switching: one input each for Envy and the Windows
-  desktop, a spare input for the MacBook's Thunderbolt dock (direct cable,
-  never through the KVM).
-- KVM/USB switch carries keyboard and mouse only.
-- Envy stays the always-on console; the MacBook attaches to the same remote
-  sessions over Tailscale when away.
+Fuji is also the one machine a deploy may leave with a dirty checkout
+(`WORKTREE_HOST` in `src/deploy_configs.py`): it draws the deployment map and
+keeps the T3 settings and Stream Deck records.
 
-## Personal dev target (deciding between two options)
+Remote access to the two desk Macs:
 
-Either way the target is a full personal rig: keys into all repos, cloned via
-the credentials-repo manifests and provisioned by `deploy_configs.py`. The
-manual step is registering one new keypair across the accounts (~1 hour).
+| | Fuji | Envy |
+|---|---|---|
+| Stay unlocked after a Screen Sharing disconnect | yes | yes |
+| RustDesk direct access | yes | yes |
+| Sunshine (Moonlight host) | no | yes |
+| Tailscale subnet route for the LAN | no | yes |
 
-### Option A: Ubuntu Server VM on behemoth (Unraid NAS)
+## Desk layout
 
-- 5700G (8c/16t) / 64 GB host with ~48 GB free and a 2 TB NVMe cache pool
-  with ~1.5 TB free; host load is light and uptime is measured in weeks.
-- VM design: ~6 vCPU pinned to cores 2–7 (cores 0–1 reserved for the host),
-  16 GB hard-allocated, vdisk on the NVMe cache (array never touched), br0
-  networking with its own IP, joined to the tailnet.
-- Docker runs inside the VM on its own kernel/daemon — fully isolated from
-  the host's containers (no port, name, or storage overlap; the resource cap
-  is a hard ceiling). Same isolation model as the existing Home Assistant VM.
-- Pros: always-on by definition, strong isolation, zero new hardware.
-- Cons: dev load shares the NAS's physical box; one more guest to maintain.
+- The monitors do the video switching: one input each for Fuji and the Windows
+  desktop, and a spare input for the MacBook's Thunderbolt dock on a direct
+  cable.
+- The KVM/USB switch carries keyboard and mouse only. Video never goes through
+  it: macOS rejects MST fan-out and KVM EDID re-training, which is what breaks
+  a MacBook's second monitor behind a dock on a KVM.
+- Window layouts are saved per set of displays, so Fuji uses the layouts saved
+  for these monitors (`docs/setup_mac_workstation.md`, "Window layouts").
 
-### Option B: JasonZephyrus (ROG Zephyrus G14 laptop), Fedora
+## What sets the load
 
-- Ryzen 9 5900HS (8c/16t, Zen 3) / 16 GB / RTX 3060 Laptop 6 GB, ~936 GB
-  free. Reachable over SSH as `sshzephyrus`; Docker and the NVIDIA container
-  toolkit already work there, and T3 Code runs as a systemd service
+- The console load stays on the desk machine and cannot move: two browser
+  profiles with standing tabs (PR watching, calendars), a second browser one
+  work context requires, chat and meeting apps, screen sharing, VNC and KVM
+  viewers, and media to the paired headphones.
+- Local dev is the largest load and the only movable one. Resident totals for
+  VS Code, Claude Code and interpreters (1.5 to 2 GB) hide it: VS Code's Python
+  tool extensions start one runner per workspace folder, and idle runners sit
+  compressed or swapped. A 54-folder workspace runs 162 runner processes
+  holding about 7.1 GB compressed (`top -stats pid,command,mem,cmprs`). It is
+  also the bursty allocator (builds, tests, agent subprocesses) that spikes
+  during meetings, and container work multiplies it.
+- Work-context dev runs on each context's own hardware over VS Code Remote.
+  Sessions that live on the target machine are what make the handoff from desk
+  to laptop seamless, and personal remote dev follows the same pattern.
+
+## Remote personal dev and the agent server: JasonZephyrus
+
+A full personal rig: keys into all repos, cloned through the credentials-repo
+manifests and provisioned by `deploy_configs.py`.
+
+- Ryzen 9 5900HS (8c/16t, Zen 3), 16 GB, RTX 3060 Laptop 6 GB, about 936 GB
+  free. Reachable over ssh as `sshzephyrus`. Docker and the NVIDIA container
+  toolkit work there, and T3 Code runs as a systemd service
   (`docs/setup_t3_code.md`).
 - Linux, so tmux keeps long-running processes alive across disconnects and
-  Docker runs natively rather than inside a Windows VM.
-- Pros: already running, no Windows Update reboots, native containers and
-  tmux, newest CPU in the running.
-- Cons: 16 GB is a quarter of RyzenWhite's 64 GB; as a laptop it has to stay
-  on power and awake to be always-on; it also hosts the local AI workloads
-  (`docs/setup_local_ai.md`), so a large model and a heavy build compete for
-  the same memory; no cron (`docs/homelab_deployments.md`); projects that
-  must share storage with Windows-side tools are not served by it, which was
-  the reason RyzenWhite ran native Windows dev.
-
-Current direction: Option B (Zephyrus). Option A remains the design for
-persistent-process jobs and anything that outgrows 16 GB, built when
-actually needed.
-
-### Ruled out
-
-- EliteDesk: production server, weak CPU, disk nearly full.
-- Yoga7i: must stay Windows for a finicky scanner.
-- nukbuntu: too old to be the primary target.
-- RyzenWhite (Windows desktop, 64 GB): Windows Update reboots and shutdowns
-  keep taking it down, which an always-on dev target cannot absorb.
-- Replacing Envy: declined; it is adequate once dev moves off.
-- Any remote-desktop-based workflow: rejected on latency.
-
-## Decisions (August 2026)
-
-- Envy (16 GB Mac mini) stays as the console; it is not being replaced. Its
-  irreducible local load is meetings, Chrome, screen sharing, VNC/KVM
-  software and audio. Real work runs on remote targets over VS Code Remote
-  and ssh, and Claude Code sessions run on the targets, not on Envy. Remote
-  desktop is not an option for real work.
-- The MacBook's display problem is only the Thunderbolt-dock-through-KVM path
-  (macOS rejects MST fan-out and KVM EDID re-training): dock video goes direct
-  to spare monitor inputs, the KVM carries keyboard and mouse only.
-- Personal dev target: Option B, JasonZephyrus on Fedora. Claude Code over
-  ssh does the heavy lifting. Jobs that need
-  persistent processes, and anything that outgrows it, go to a behemoth
-  Ubuntu VM when one is built.
-
-## Agent server and T3 Connect slots (October 2026)
-
-- JasonZephyrus also becomes the always-on agent server: the jobs that drive
-  a browser and sign into sites run there, so they never take over Envy's
-  screen. It already runs T3 as a boot service and carries the same repos as
-  every other personal machine, and local AI is no longer a standing load,
-  so dev and browser jobs share its 16 GB. A spare Dell Latitude 7420
-  (i7-1185G7, 16 GB, not in the inventory) was weighed and kept as the
-  fallback if that memory runs short; its only edge was keeping the two jobs
-  apart. nukbuntu (too slow for heavy sites) and macmini14 (4 GB, stuck on an
-  old macOS) were ruled out.
+  Docker runs natively. Claude Code over ssh does the heavy lifting.
+- It is the always-on agent server: the jobs that drive a browser and sign in
+  to sites run there, so they never take over the desk's screen. Local AI is
+  not a standing load, so dev and browser jobs share its 16 GB.
 - T3 threads have no computer use (`docs/setup_t3_code.md`, "What T3
-  replaces"), so the server drives the browser through a browser-automation
-  MCP server with a persistent profile, in the laptop's own GNOME session.
-  There is one desktop only: `vnczephyrus` mirrors that session over RDP
-  through gnome-remote-desktop (`docs/setup_vnc_server.md`, "GNOME session
-  sharing"), so nothing runs remotely that the laptop screen does not show.
-  Logins and 2FA are typed by hand into that browser over that connection, and a password
-  manager extension unlocked there fills the rest; passwords never go through
+  replaces"), so it drives the browser through a browser-automation MCP server
+  with a persistent profile, in the laptop's own GNOME session. There is one
+  desktop only: `vnczephyrus` mirrors that session over RDP through
+  gnome-remote-desktop (`docs/setup_vnc_server.md`, "GNOME session sharing"),
+  so nothing runs remotely that the laptop screen does not show. Logins and
+  2FA are typed by hand into that browser over that connection, and a password
+  manager extension unlocked there fills the rest. Passwords never go through
   chat.
-- The three T3 Connect slots go to Envy, the work laptop and JasonZephyrus.
-  RyzenWhite and the MacBook are clients only (switched 2026-10-02).
-  Reasoning in `docs/setup_t3_code.md`, Slot policy.
+- Limits: 16 GB; as a laptop it has to stay on power and awake; it has no cron
+  (`homelab_deployments.md` in the private `personal_dev` repo's `docs/`); and
+  it does not serve projects that must share storage with Windows-side tools.
 
-## Provisioning checklist (when a target is chosen)
+Two fallbacks exist as designs, built only when needed:
 
-1. Stand up the OS (VM define + Ubuntu install for Option A; Zephyrus already
-   runs Fedora).
+- **An Ubuntu Server VM on behemoth (Unraid)**, for jobs that need persistent
+  processes and anything that outgrows 16 GB. The host is a 5700G (8c/16t)
+  with 64 GB, about 48 GB of it free, and a 2 TB NVMe cache pool with about
+  1.5 TB free. The VM gets about 6 vCPU pinned to cores 2 to 7 (0 and 1 stay
+  with the host), 16 GB hard-allocated, its vdisk on the NVMe cache so the
+  array is never touched, and br0 networking with its own address on the
+  tailnet. Docker runs inside the VM on its own kernel and daemon, so it
+  shares no ports, names or storage with the host's containers.
+- **A spare Dell Latitude 7420** (i7-1185G7, 16 GB, not in the inventory), if
+  dev and browser jobs need to be kept apart.
+
+Machines that are not candidates, and why:
+
+- EliteDesk: the production server, with a weak CPU and a nearly full disk.
+- Yoga7i: has to stay on Windows for a scanner.
+- nukbuntu: too slow for heavy sites and too old to be the primary target.
+- macmini14: 4 GB and an old macOS.
+- RyzenWhite: Windows Update reboots and shutdowns take it down, which an
+  always-on target cannot absorb.
+- Anything driven over remote desktop: rejected on latency.
+
+## T3 Connect slots
+
+The three slots go to Envy, the work laptop and JasonZephyrus. RyzenWhite and
+the MacBook are clients only. Reasoning in `docs/setup_t3_code.md`, "Slot
+policy".
+
+## Provisioning a new dev target
+
+1. Stand up the OS.
 2. Join the tailnet.
-3. Clone dotfiles + credentials repos; run `deploy_configs.py`.
-4. Generate a keypair, register it across the accounts, clone repos.
-5. Add the host to the inventory (`personal_hosts.json`) and ssh fragment/aliases so
-   it is one hop from Envy and the MacBook.
-6. Adopt tmux-on-target so sessions survive console switches.
+3. Clone dotfiles and the credentials repos; run `deploy_configs.py`.
+4. Generate a keypair, register it across the accounts, clone the repos.
+5. Add the host to the inventory (`personal_hosts.json`) with its ssh alias,
+   so it is one hop from the desk and the MacBook.
+6. Use tmux on the target so sessions survive console switches.
+
+## Open
+
+- Whether Fuji takes one of the three T3 Connect slots.
+- How personal dev divides between Fuji and JasonZephyrus.
+- What Envy's display is once Fuji has its monitor inputs.

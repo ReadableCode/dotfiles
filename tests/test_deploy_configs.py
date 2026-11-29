@@ -1192,7 +1192,7 @@ def test_build_plan_carries_on_drift(fake_home):
         {"name": "a", "repo": "f1", "dest": {"darwin": "~/.f1"}, "on_drift": "adopt"},
         {"name": "b", "repo": "f2", "dest": {"darwin": "~/.f2"}},
     ]
-    plan = deploy_configs.build_plan(entries, "darwin", "ENVY", repo_root="/repo")
+    plan = deploy_configs.build_plan(entries, "darwin", deploy_configs.WORKTREE_HOST.upper(), repo_root="/repo")
     assert [row["on_drift"] for row in plan] == ["adopt", "replace"]
     assert [row["adopt_elsewhere"] for row in plan] == [False, False]
 
@@ -1207,7 +1207,7 @@ def test_build_plan_adopts_only_on_the_worktree_host(fake_home):
     plan = deploy_configs.build_plan(entries, "darwin", "MacBookProM5.local", repo_root="/repo")
     assert [row["on_drift"] for row in plan] == ["replace", "replace"]
     assert [row["adopt_elsewhere"] for row in plan] == [True, False]
-    assert deploy_configs.adopts_here("ENVY.local")
+    assert deploy_configs.adopts_here(deploy_configs.WORKTREE_HOST.upper() + ".local")
     assert deploy_configs.adopts_here(deploy_configs.WORKTREE_HOST.upper())
     assert not deploy_configs.adopts_here("elitedesk")
 
@@ -2418,6 +2418,41 @@ def test_ingest_machine_file_writes_canonical_json_and_never_touches_the_machine
     repo_broken = str(tmp_path / "repo" / "new" / "broken.json")
     assert deploy_configs.ingest_machine_file(repo_broken, broken) == "ingested"
     assert open(repo_broken).read() == "{not json"
+
+
+def test_ingest_mirrors_a_folder_and_never_touches_the_machine(tmp_path, capsys):
+    machine = str(tmp_path / "machine" / "Profiles")
+    repo_dir = str(tmp_path / "repo" / "Profiles")
+    write_file(os.path.join(machine, "page", "manifest.json"), '{"b":2,"a":1}')
+    write_file(os.path.join(machine, "page", "Images", "key.png"), "not json, copied as it is")
+    write_file(os.path.join(machine, ".DS_Store"), "finder")
+    write_file(os.path.join(repo_dir, "gone", "manifest.json"), "{}\n")  # a page the app deleted
+    assert deploy_configs.classify_ingest_entry(repo_dir, machine)[0] == "DIVERGED"
+    assert deploy_configs.ingest_folder_changes(repo_dir, machine) == (
+        [os.path.join("page", "Images", "key.png"), os.path.join("page", "manifest.json")],
+        [os.path.join("gone", "manifest.json")],
+    )
+    assert deploy_configs.ingest_machine_file(repo_dir, machine) == "ingested"
+    assert "2 written, 1 removed" in capsys.readouterr().out
+    assert open(os.path.join(repo_dir, "page", "manifest.json")).read() == '{\n  "a": 1,\n  "b": 2\n}\n'
+    assert open(os.path.join(repo_dir, "page", "Images", "key.png")).read() == "not json, copied as it is"
+    assert not os.path.exists(os.path.join(repo_dir, "gone"))  # the file and the folder it emptied
+    assert not os.path.exists(os.path.join(repo_dir, ".DS_Store"))
+    assert open(os.path.join(machine, "page", "manifest.json")).read() == '{"b":2,"a":1}'
+    assert deploy_configs.classify_ingest_entry(repo_dir, machine)[0] == "OK"
+    assert deploy_configs.ingest_machine_file(repo_dir, machine) == "noop"
+
+
+def test_ingest_refuses_to_mirror_a_folder_over_a_checkout_root(tmp_path, capsys):
+    machine = str(tmp_path / "machine" / "Profiles")
+    write_file(os.path.join(machine, "manifest.json"), "{}")
+    checkout = str(tmp_path / "checkout")
+    tracked = write_file(os.path.join(checkout, "tracked.txt"), "keep me")
+    os.makedirs(os.path.join(checkout, ".git"))
+    assert deploy_configs.classify_ingest_entry(checkout, machine)[0] == "DIVERGED"
+    assert deploy_configs.ingest_machine_file(checkout, machine) == "skipped"
+    assert "checkout's root" in capsys.readouterr().out
+    assert open(tracked).read() == "keep me" and not os.path.exists(os.path.join(checkout, "manifest.json"))
 
 
 def test_run_deploy_routes_ingest_rows_and_status_names_the_drift(tmp_path, capsys):

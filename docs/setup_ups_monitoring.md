@@ -31,7 +31,7 @@ each with a reload; see `docs/repo_deploy_configs.md`):
 The same section installs `gitpullall.service` and `gitpullall.timer` from
 `server_configs/system_configs/raspbian/systemd/` into `/etc/systemd/system`:
 every 15 minutes the pi pulls every repo, clones, syncs envs, deploys and
-prunes as user pi (`docs/homelab_deployments.md`, "Cron"). That deploy is
+prunes as user pi (`personal_dev/docs/homelab_deployments.md`, "Cron"). That deploy is
 what installs the NUT files above and the timer itself.
 
 The Assistant script needs the `Assistant` checkout with its venv synced

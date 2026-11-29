@@ -20,7 +20,7 @@ the servers it owns and `src/claude_mcp.py` renders every declaration into
 **one `data/mcp/<context>.mcp.json` per declaring context** at the start of
 every `deploy_configs.py deploy`; each context's manifest then links its file
 into every checkout of that context as `<repo>/.mcp.json` (a `per_context_repo`
-entry, see [repo_deploy_configs.md](./deploy_configs.md)). Declarations come from:
+entry, see [repo_deploy_configs.md](./repo_deploy_configs.md)). Declarations come from:
 
 * `dotfiles/mcp_servers.yaml` — this repo's servers (none today; see below)
 * `<context>_credentials/<context>_mcp_servers.yaml` — that context's servers

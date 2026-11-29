@@ -151,7 +151,7 @@ like `system` copies prune never removes them.
 ### Files ingested from one machine (`method: ingest`)
 
 An `ingest` entry runs the other way. Nothing is deployed, on any machine. On
-`WORKTREE_HOST` (envy) each deploy reads the machine's own file at `dest` and
+`WORKTREE_HOST` (fuji) each deploy reads the machine's own file at `dest` and
 writes it over the repo copy when the two differ. The checkout is then dirty,
 to be reviewed with `git diff` and committed by hand, like the deployment map.
 Every other machine skips the entry (`SKIP_HOST`), so no other checkout is
@@ -161,15 +161,24 @@ It is for a file its app rewrites on its own, where a link turns the tracked
 file dirty on every machine and a deployed copy fights the app. T3 Code's
 `settings.json`, `client-settings.json` and `keybindings.json` are the case:
 T3 writes them after an in-app change, after an app update and when a client
-pushes its shared settings, and it wrote through the link, so a machine other
-than envy ended up with a modified tracked file and its next pull of that file
-was refused. Each machine's T3 now owns its own files, and the repo copy is
-a record of how envy is set up that nothing reads back. The entries are in
+pushes its shared settings. Through a link it writes into the tracked file, and
+on every machine but the one that commits it git then refuses the next pull of
+that file. So each machine's T3 owns its own files, and the repo copy is a
+record of how fuji is set up that nothing reads back. The entries are in
 the personal overlay manifest and the record is `t3code/` in
 `personal_credentials`, a private repo, because `settings.json` has a field
 for a provider password and the copy is taken without anyone looking at it
 first. An overlay entry's `repo:` resolves against its own repo, so that is
 where an `ingest` entry in an overlay writes.
+
+`dest` may be a folder. The repo copy is then a mirror of it: every file is
+written the same way (JSON in the canonical form, anything else as it is), a
+file the machine no longer has is removed from the repo copy, and `.DS_Store`
+is left out. The Stream Deck profiles are the case: the app keeps them in
+`ProfilesV3` and rewrites them on every key edit, and the record is
+`streamdeck/ProfilesV3` in `personal_credentials`, whose `streamdeck/README.md`
+has the steps to put them on a new Mac. A folder ingest is refused when its
+repo path is a checkout's root, because it removes files.
 
 A `.json` file is written in the canonical form (2-space indent, sorted keys,
 trailing newline, array order untouched), so an app that minifies its saves
@@ -380,20 +389,20 @@ tags (e.g. `settings.acme.json`) are never auto-resolved.
   re-links it, which is why this only ever bit symlink machines.
 
   **Adoption happens on one machine only**: `WORKTREE_HOST` in
-  `src/deploy_configs.py` (envy, the same host that regenerates the deploy
+  `src/deploy_configs.py` (fuji, the same host that regenerates the deploy
   map, for the same reason - it is the one checkout a deploy may dirty).
   Everywhere else an `adopt` entry deploys as `replace`: the app's rewrite is
   backed up and the repo copy re-linked, and `status` says so under the
   entry. Adopting on every machine deadlocks pulls: T3 Code rewrites its
   settings after every app update, so each machine adopts its own copy, and
-  once envy's adoption is committed git refuses to pull that file over the
+  once fuji's adoption is committed git refuses to pull that file over the
   uncommitted adoption on every other machine until someone reverts it by
-  hand. So in-app settings changes are made on envy (or in the repo
+  hand. So in-app settings changes are made on fuji (or in the repo
   file); a change made in the app elsewhere lasts until that machine's next
-  deploy. That still left the other machines with a dirty checkout whenever
-  the app wrote through a live link, so T3's own files moved to
-  `method: ingest` on 2026-11-10 and no entry sets `adopt` or
-  `refresh: relink` today.
+  deploy. An `adopt` entry still leaves the other machines with a dirty
+  checkout whenever the app writes through a live link, which is why T3's own
+  files are `method: ingest` entries. No entry sets `adopt` or
+  `refresh: relink`.
 
   Adopted `.json` payloads land in a **canonical form** — 2-space indent,
   sorted keys, trailing newline (array order untouched) — produced by reading
@@ -416,7 +425,7 @@ tags (e.g. `settings.acme.json`) are never auto-resolved.
   `status` catches that (inode stops matching → `NOT_A_LINK`) and a
   re-deploy re-links it, so run `status`/deploy after pulling on those
   machines. See
-  [howto_symlinks_and_hardlinks.md](./sym_linking_and_hard_linking.md).
+  [howto_symlinks_and_hardlinks.md](./howto_symlinks_and_hardlinks.md).
 
 ## Status classifications
 
@@ -476,8 +485,8 @@ status --problems`, and prune's dry run). It writes nothing and exits 1 when
 anything reported drift.
 
 To run it from cron (add via `crontab -e` on the machine — cron jobs are
-managed per-host, see [homelab_deployments.md](./homelab_deployments.md) for
-how the homelab manages its entries):
+managed per-host, see `homelab_deployments.md` in the private `personal_dev`
+repo's `docs/` for how the homelab manages its entries):
 
 ```cron
 # Daily dotfiles drift check at 08:00; only emails/logs on failure output
@@ -576,15 +585,15 @@ The views answer different questions:
 - **Destinations** — the filesystem tree the links land in, as deployed
   (per-machine paths expanded).
 - **Claude** — *where did I define that command?* Every slash command and
-  skill on the machine that draws the map (envy), one section per context in
+  skill on the machine that draws the map (fuji), one section per context in
   that machine's context order (each listed even when it has none), one card
   per repo whose files define them, commands and skills apart inside each
   card, with its own commands / skills pills. A row
   names the file to edit, the manifest entry that links it, and where it is
   available: **every session** for a link into `~/.claude/commands` or
   `~/.claude/skills`, or the checkouts whose own `.claude` folder holds it.
-  Two sources feed it: the manifest entries applied on envy whose destination
-  Claude reads, and what a checkout envy clones commits in its own `.claude`
+  Two sources feed it: the manifest entries applied on fuji whose destination
+  Claude reads, and what a checkout fuji clones commits in its own `.claude`
   folder with no entry (only threads in that checkout see those). A row sits
   under the context of the repo holding its file: a `<context>_<gate>` repo
   under that context even when another context's repos file declares it, any
@@ -601,7 +610,7 @@ repo into the context whose repos file declares it, so a dev repo named
 differently from its client still sits with that client.
 
 Both files land in the **personal credentials repo**, and only when the deploy
-runs on **envy** (`MAP_HOST` in `src/deploy_map.py`) with that repo cloned:
+runs on **fuji** (`MAP_HOST` in `src/deploy_map.py`) with that repo cloned:
 
 ```
 ~/GitHub/personal_credentials/generated/deploy_map.{html,txt}
@@ -611,11 +620,11 @@ Both gates are the point. The map names every machine and every context at
 once, so it must never appear in a client's repo — and it must never appear in
 this public one. A work machine holding only a client's credentials repo
 silently skips the step (`map: personal_credentials is not cloned here -
-skipped`). And every machine except envy skips it too (`map: only envy
+skipped`). And every machine except fuji skips it too (`map: only fuji
 regenerates the map - skipped`): the files are tracked in the personal
 credentials repo, so any other clone regenerating them leaves that checkout
 dirty and its next `gitpullall` aborts on the uncommitted changes. Nothing is
-committed automatically; the files just change in that repo on envy, and
+committed automatically; the files just change in that repo on fuji, and
 `git diff` there is the review.
 
 The map is written to be a **pure function of the manifests**, so a diff always
@@ -696,8 +705,8 @@ So the workflow is:
 
 The line then stays. Nothing records which machines have pruned, and on a
 machine where the path is already gone it is a no-op, so the removals files
-are the standing list of what must not exist rather than a queue to drain
-(decided 2026-10-15). A line goes only when a live manifest entry wants the
+are the standing list of what must not exist rather than a queue to drain.
+A line goes only when a live manifest entry wants the
 path again, and prune already defers to that.
 
 **Retiring a link but keeping the file.** An entry with `keep_copy: true`

@@ -23,7 +23,7 @@ Use **`slack-mcp-server`** (github.com/korotovsky/slack-mcp-server, npm
 Two options that look right and are not:
 
 * **`@modelcontextprotocol/server-slack`** — the reference server named in older
-  guides. It is no longer in `modelcontextprotocol/servers` (`src/` is down to
+  guides. It is not in `modelcontextprotocol/servers` (`src/` is down to
   `everything`, `fetch`, `filesystem`, `git`, `memory`, `sequentialthinking`,
   `time`) and it never supported search anyway.
 * **Slack's own hosted MCP server** at `https://mcp.slack.com/mcp` — real, and

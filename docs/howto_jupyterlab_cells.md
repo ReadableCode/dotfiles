@@ -1,16 +1,16 @@
-# Running `# %%` cells in JupyterLab from T3 (tried 2026-10-16, not adopted)
+# Running `# %%` cells in JupyterLab from T3 (not adopted)
 
 The idea: instead of VS Code's Interactive Window, run a `.py` file's `# %%`
 cells in JupyterLab on the agent's host, opened in T3 Code's built-in browser,
 with jupytext opening the `.py` as a notebook and saving it back as plain
-`py:percent`. It worked, and it was dropped in favour of VS Code. Nothing is
-installed, deployed or wrapped by a command; this page is the record so the
-trial never has to be repeated from scratch.
+`py:percent`. It works, and VS Code's Interactive Window is what is used
+instead. Nothing is installed, deployed or wrapped by a command; this page
+holds the recipe so it never has to be worked out again.
 
-The launcher that was built and tested, `src/jupyter_lab.py` with its tests and
-the `init_worktree.teardown` hook, is in commit `81936db` and was removed in the
-commit after it. `git show 81936db` has all of it; `git revert` of the removal
-brings it back.
+A launcher for it, `src/jupyter_lab.py` with its tests and the
+`init_worktree.teardown` hook, is in commit `81936db` and not in the tree.
+`git show 81936db` has all of it; reverting the commit after it brings it
+back.
 
 ## The manual recipe
 

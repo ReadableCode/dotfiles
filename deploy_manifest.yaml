@@ -295,8 +295,8 @@
 # owns its own files.
 #
 # A record of one machine's files is kept by method: ingest entries in the
-# personal overlay manifest: on WORKTREE_HOST (envy) only, each deploy copies
-# envy's own file into t3code/ in that overlay's credentials repo, committed
+# personal overlay manifest: on WORKTREE_HOST (fuji) only, each deploy copies
+# fuji's own file into t3code/ in that overlay's credentials repo, committed
 # by hand like the deployment map. Nothing reads it back, and it is in a
 # private repo because settings.json has a field for a provider password.
 #

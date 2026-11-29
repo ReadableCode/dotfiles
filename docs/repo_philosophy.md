@@ -25,7 +25,10 @@ That covers:
 - **Setup and how-to docs** (`docs/`) — one topic per file. Docs that codify
   knowledge are in scope even when the subject is homelab infrastructure
   (Docker, k3s, UPS monitoring, local AI): the doc is the reminder of how to
-  do the thing, even if the thing itself runs elsewhere.
+  do the thing, even if the thing itself runs elsewhere. A doc that describes
+  the homelab itself (its hosts and addresses, how each is reached, what runs
+  where, its drives) is not: it is a map of a private network, so it lives in
+  `personal_dev/docs/`.
 - **Portable tooling** (`src/`, `go_apps/`) — tools that must travel with the
   repo because every context depends on them:
   - `deploy_configs.py` — deploys configs using this repo's manifest plus
@@ -150,8 +153,8 @@ a refusal, and the copy without it is the one that does damage. When a second
 consumer appears, either it genuinely needs the machinery — promote it once, to
 `dotfiles/src/`, and let both callers reach it by absolute path — or it does
 not, and it resolves what it needs in two lines. `onedrive_paths.py` is the
-worked example: its refusals exist because the July 2026 run filed a batch into
-a *replica* of the taxonomy and lost a year, and a runbook that only reads one
+worked example: its refusals exist because a batch filed into a *replica* of
+the taxonomy is lost, and a runbook that only reads one
 known folder carries none of that risk.
 
 ## personal_dev: the personal context's code, jobs and tooling
@@ -163,12 +166,11 @@ consumers are personal. Homelab jobs — the cron- and container-lifecycle work
 like the Bitwarden vault backup, the postgres and docker-app backups, log
 rotation, the usage monitor — live in `src/` beside the rest of its code.
 
-This supersedes the retired `personal-automation` repo (split out of dotfiles
-2026-07, folded into `personal_dev` 2026-09). Splitting personal code by
-*where it runs* put a second code repo beside a config-only `personal_dev`
-and left the personal context as the only one whose `*_dev` repo carried no
-code; the work context dev repos never made that split, and neither should this one. A
-job that happens to run on the homelab is still personal-context code.
+Personal code is not split by *where it runs*. That would put a second code
+repo beside a config-only `personal_dev` and leave the personal context as the
+only one whose `*_dev` repo carries no code; the work context dev repos make
+no such split, and neither does this one. A job that happens to run on the
+homelab is still personal-context code.
 
 The distinction from dotfiles tooling is about machines, not schedules:
 dotfiles carries what a work machine could run, `personal_dev` carries what

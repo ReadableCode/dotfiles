@@ -1,8 +1,7 @@
 # Debian / Raspberry Pi OS release upgrades
 
 `scripts/my_updater.sh` does these, through `debian_release_upgrade()`. This
-page is the list of things that went wrong doing it for real on 2026-09-19, so
-the next run does not rediscover them.
+page lists what goes wrong during one, so a run does not rediscover it.
 
 Run it the normal way. There is no separate command:
 

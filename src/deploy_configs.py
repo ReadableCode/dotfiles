@@ -40,7 +40,7 @@ from utils.inventory_tools import (
 # and once one adoption is committed git refuses to pull that file over the
 # uncommitted adoption on every other machine until a human reverts it by
 # hand.
-WORKTREE_HOST = "envy"
+WORKTREE_HOST = "fuji"
 
 # %%
 # Variables #
@@ -768,6 +768,13 @@ def deploy_copy_file(repo_path, dest, backup_root=None, repo_root=None):
 # record of how that one machine is set up; no other machine reads it. A .json
 # file lands in the canonical form (see normalized_json) so an app that
 # minifies its saves still diffs per key.
+#
+# The machine path may be a folder (Stream Deck's ProfilesV3). The repo copy is
+# then a mirror of it: every file written the same way, and a file the machine
+# no longer has removed, so the record never keeps a page the app deleted.
+
+# Finder's bookkeeping, never part of a folder's record.
+INGEST_IGNORED_NAMES = (".DS_Store",)
 
 
 def ingested_content(system_path):
@@ -780,12 +787,86 @@ def ingested_content(system_path):
         return file_handle.read()
 
 
+def _folder_files(root):
+    """Relative paths of the files under a folder, sorted, without Finder's bookkeeping."""
+    found = []
+    for folder, _, names in os.walk(root):
+        for name in names:
+            if name not in INGEST_IGNORED_NAMES:
+                found.append(os.path.relpath(os.path.join(folder, name), root))
+    return sorted(found)
+
+
+def ingest_folder_changes(repo_path, system_path):
+    """
+    What a folder ingest would do, as (to_write, to_remove) lists of relative
+    paths: a file is written when the repo copy lacks it or holds other bytes,
+    and removed when the machine's folder no longer has it.
+    """
+    machine_files = _folder_files(system_path)
+    to_write = []
+    for relative in machine_files:
+        repo_file = os.path.join(repo_path, relative)
+        if os.path.isfile(repo_file):
+            with open(repo_file, "rb") as file_handle:
+                if file_handle.read() == ingested_content(os.path.join(system_path, relative)):
+                    continue
+        to_write.append(relative)
+    to_remove = sorted(set(_folder_files(repo_path)) - set(machine_files))
+    return to_write, to_remove
+
+
+def _ingest_folder_refusal(repo_path):
+    """Why a folder cannot be mirrored into this repo path, or None when it can."""
+    if os.path.isfile(repo_path):
+        return "the machine path is a folder and the repo copy is a file"
+    if os.path.exists(os.path.join(repo_path, ".git")):
+        return "the repo path is a checkout's root; a folder ingest removes files, so it needs a folder of its own"
+    return None
+
+
+def _classify_ingest_folder(repo_path, system_path):
+    refusal = _ingest_folder_refusal(repo_path)
+    if refusal:
+        return "DIVERGED", refusal
+    to_write, to_remove = ingest_folder_changes(repo_path, system_path)
+    if not to_write and not to_remove:
+        return "OK", "repo copy matches the machine's folder"
+    return (
+        "DIVERGED",
+        f"repo copy differs from the machine's folder ({len(to_write)} to write, {len(to_remove)} to remove)",
+    )
+
+
+def _ingest_machine_folder(repo_path, system_path):
+    """Make the repo folder a mirror of the machine's folder. The machine's folder is only read."""
+    refusal = _ingest_folder_refusal(repo_path)
+    if refusal:
+        print(f"  skipped: {refusal}")
+        return "skipped"
+    to_write, to_remove = ingest_folder_changes(repo_path, system_path)
+    for relative in to_write:
+        repo_file = os.path.join(repo_path, relative)
+        os.makedirs(os.path.dirname(repo_file), exist_ok=True)
+        with open(repo_file, "wb") as file_handle:
+            file_handle.write(ingested_content(os.path.join(system_path, relative)))
+    for relative in to_remove:
+        os.remove(os.path.join(repo_path, relative))
+    for folder, _, _ in os.walk(repo_path, topdown=False):
+        if folder != repo_path and not os.listdir(folder):
+            os.rmdir(folder)
+    print(f"  ingested {system_path}\n         -> {repo_path}")
+    print(f"  {len(to_write)} written, {len(to_remove)} removed")
+    print("  the worktree is now dirty: git diff to review, then commit")
+    return "ingested"
+
+
 def classify_ingest_entry(repo_path, system_path):
     """Whether the repo copy holds what the machine's file holds. Returns (status, detail) like classify_entry."""
     if not os.path.exists(system_path):
         return "OK", "the machine has no such file; nothing to ingest"
     if os.path.isdir(system_path):
-        return "DIVERGED", "the machine path is a directory; an ingest entry reads one file"
+        return _classify_ingest_folder(repo_path, system_path)
     if is_deployed(repo_path, system_path):
         return "OK", "the machine's file is still a link to the repo file"
     if os.path.isfile(repo_path):
@@ -798,8 +879,9 @@ def classify_ingest_entry(repo_path, system_path):
 def ingest_machine_file(repo_path, system_path):
     """
     Write the machine's file over the repo copy, leaving the machine's file
-    alone. The worktree turns dirty for the user to review and commit; deploy
-    never commits. Idempotent: a matching repo copy is a no-op.
+    alone; a folder is mirrored file by file. The worktree turns dirty for the
+    user to review and commit; deploy never commits. Idempotent: a matching
+    repo copy is a no-op.
     """
     repo_path = os.path.abspath(os.path.expanduser(repo_path))
     system_path = os.path.abspath(os.path.expanduser(system_path))
@@ -808,8 +890,7 @@ def ingest_machine_file(repo_path, system_path):
         print(f"  nothing to ingest: {detail}")
         return "noop"
     if os.path.isdir(system_path):
-        print(f"  skipped: {detail}")
-        return "skipped"
+        return _ingest_machine_folder(repo_path, system_path)
     os.makedirs(os.path.dirname(repo_path), exist_ok=True)
     with open(repo_path, "wb") as file_handle:
         file_handle.write(ingested_content(system_path))

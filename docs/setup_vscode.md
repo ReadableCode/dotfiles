@@ -41,7 +41,7 @@
 
 Settings deployment is manifest-driven (entry `vscode_settings` in
 `deploy_manifest.yaml` — see
-[repo_deploy_configs.md](./deploy_configs.md)):
+[repo_deploy_configs.md](./repo_deploy_configs.md)):
 
 ```bash
 cd ~/GitHub/dotfiles

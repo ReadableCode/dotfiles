@@ -36,6 +36,12 @@ def touch(path, content="x"):
     return path
 
 
+@pytest.fixture(autouse=True)
+def fleet_map_host(monkeypatch):
+    """The fixture fleet's workstation is Envy, so in these tests Envy is the machine that draws the map."""
+    monkeypatch.setattr(deploy_map, "MAP_HOST", "envy")
+
+
 @pytest.fixture
 def fleet(tmp_path, monkeypatch):
     """

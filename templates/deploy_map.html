@@ -927,7 +927,7 @@ function machineCard(node){
     sel.appendChild(group);
   });
   const wanted = (location.hash.match(/machine=([^&]+)/) || [])[1];
-  const first = hosts.find(h => h.id.toLowerCase() === (wanted || 'envy').toLowerCase()) || hosts[0];
+  const first = hosts.find(h => h.id.toLowerCase() === (wanted || DATA.claude.host || '').toLowerCase()) || hosts[0];
   if (first) sel.value = first.id;
   machine.host = first || null;
   sel.onchange = () => { machine.host = H[sel.value]; location.hash = 'machine=' + sel.value; buildMachine(); };

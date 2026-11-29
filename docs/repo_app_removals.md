@@ -62,7 +62,7 @@ rather than one per direction.
 that has nothing else serving ssh would lock the machine out, so the removal
 waits until the winget OpenSSH is installed there. `after` exists for the same
 entry: removing the feature deletes the `sshd` service even though the winget
-copy owns it (RyzenWhite, 2026-09-24), so `scripts/repair_sshd.ps1` registers it
+copy owns it, so `scripts/repair_sshd.ps1` registers it
 again from `C:\Program Files\OpenSSH`, starts it and restores the port 22
 firewall rule, in the same session that ran the removal - which survives it. Listing optional features
 needs an elevated shell; a query that fails is reported in red and fails the
@@ -120,10 +120,9 @@ read at the end rather than lost in the middle of a long run.
 The choco installer asks the same question before it offers anything
 (`app_lists.py --elsewhere choco`, names on stdin): an `elsewhere` app is
 printed under "Installed outside choco, so not offered" and never reaches the
-per-app questions. Until 2026-10-02 the installer read `choco list` alone and
-offered every one of them; a yes ran Chocolatey's installer over the existing
-copy, which on RyzenWhite tried to put Tailscale 1.98.8 over 1.102.4 and
-failed. A name matches a `winget list` row by the row's name with what the
+per-app questions. `choco list` alone cannot tell: it would offer every one of
+them, and a yes runs Chocolatey's installer over the existing copy, which can
+put an older build over a newer one and fail. A name matches a `winget list` row by the row's name with what the
 installer added around it dropped ("SyncTrayzor (x64) version 2.2.0.0" is
 `synctrayzor`), by any part of the winget id, or by the whole id
 (`googlechrome` is `Google.Chrome`); always the whole name, never a prefix. A
@@ -199,18 +198,18 @@ MSI registers itself twice, and both rows uninstall the one product.
 `winget upgrade --all` upgrades every installed program winget can match to
 its source, not only the ones winget installed, and `choco upgrade all` runs
 an installer for every package whose record is behind its feed, whatever is
-really on the disk. Until 2026-10-02 `myupdater` ran both, and on RyzenWhite
-every run repeated the same failures:
+really on the disk. Run blind, the two repeat the same failures every time:
 
-- winget re-ran Barrier's installer, because Barrier registers `2.4.0-release`
-  and winget offers `2.4.0`; the installer aborted on the running Barrier,
-  which winget prints as "You cancelled the installation".
-- winget went for TightVNC 2.8.89 and OBS Studio, both Chocolatey's.
-- winget tried to replace Windows Terminal from inside a Terminal window.
-- Chocolatey, whose record said OpenVPN 2.5.7, ran the 2.6.16 MSI over the
-  2.7.7 that was really installed and failed with 1603.
+- winget re-runs an installer for an app that registers its version with a
+  suffix (Barrier registers `2.4.0-release`, winget offers `2.4.0`); the
+  installer aborts on the running app, which winget prints as "You cancelled
+  the installation".
+- winget goes for apps Chocolatey installed (TightVNC, OBS Studio).
+- winget tries to replace Windows Terminal from inside a Terminal window.
+- Chocolatey, whose record is behind what is installed, runs an older MSI over
+  a newer install and fails with 1603 (OpenVPN).
 
-`scripts/my_updater.ps1` now upgrades by name from a plan,
+So `scripts/my_updater.ps1` upgrades by name from a plan,
 `app_lists.py --upgrades winget` and `--upgrades choco`, and prints what each
 plan holds back with its reason under "left alone".
 
@@ -348,6 +347,6 @@ what is present without asking.
 
 The line then stays. Nothing records which machines have run it, and on a
 machine where the package is already gone it is a no-op, so the file is the
-standing list of what must not be installed rather than a queue to drain
-(decided 2026-10-15). A line is deleted only when the package is wanted again,
+standing list of what must not be installed rather than a queue to drain.
+A line is deleted only when the package is wanted again,
 which is the app-list entry's job anyway.

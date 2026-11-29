@@ -8,57 +8,30 @@ written so Claude Code (or another AI agent) can execute it on any machine.
 
 ## Background
 
-An audit of the envy multiroot workspace (28 folders) found the slowness was
-mostly: git autofetch across ~26 repositories every 3 minutes (now 900s in
-settings), GitLens duplicating that git churn, a handful of broken extension
-installs, and ~17 extensions with no matching usage in any repository.
-Terminal/tmux and the Python/Jupyter stack were healthy and untouched.
+The slowness of a large multiroot workspace is mostly git autofetch across
+every repository (900s in settings), GitLens duplicating that git churn, broken
+extension installs, and extensions with no matching usage in any repository.
+Terminal/tmux and the Python/Jupyter stack are healthy and stay.
 
-A second pass (July 2026) on a Linux Remote-SSH host extended the list: it
-removed both SQLFluff extensions (one crashing on activation every session),
-both GitHub Actions extensions (one failing on the GitHub repos API), and a set
-of low-usage extensions Jason confirmed he doesn't use (PlantUML, Helm
-Intellisense, XML Tools, PowerShell, ChatGPT/Codex). It kept SQLite Viewer, and
-confirmed several keeps by repository evidence (Terraform, YAML, Makefile Tools,
-Live Preview, Container Tools) — note the Terraform keep was **reversed in the
-fourth pass**; repository evidence is not the same as Jason using the extension.
-See the remote-server section for the CLI mechanics, which differ from a plain
-`code` install.
+What decides a removal or a keep:
 
-A third pass (July 2026, MacbookProM5) added removals Jason confirmed: the C#
-stack (`ms-dotnettools.csdevkit`, `ms-dotnettools.csharp`, and their
-`vscode-dotnet-runtime` dependency — no C# in any repository; uninstalling the
-csdevkit pack also removes csharp) and `github.vscode-pull-request-github`
-(PRs are handled via `gh`/browser). Clarification: the ruff keep's
-"herdstone only" refers to the **herdstone repo** being present on the machine
-(its ruff config is `backend/pyproject.toml`), not a hostname.
-
-A fourth pass (July 2026, RyzenWhite) added three removals — `gruntfuggly.todo-tree`
-(startup-activating workspace scan; ripgrep/search covers it),
-`shahilkumar.docxreader` (no `.docx` anywhere under `~/GitHub`), and
-`hashicorp.terraform`, **moved off the keep list** because Jason confirmed he
-doesn't use it. It also established two Windows keeps, because the
-"no C# / no Rust in any repository" premises are **machine-specific and false
-on RyzenWhite**: see Platform exceptions. It also confirmed that a Windows box
-can hold a live `~/.vscode-server` set of its own (it is reachable via
-Remote-SSH), so the remote-server procedure applies on Windows too — with
-`code-server.cmd` in place of `code-server`.
-
-A fifth pass (August 2026, envy) moved `mhutchie.git-graph` off the keep
-list. An A/B bisect (same multiroot workspace opened via `code -n
---disable-extension ...`) traced severe Source Control pane scroll lag to it:
-with only Git Graph disabled the pane was smooth, with everything else disabled
-but Git Graph enabled it was not. Its cost scales with repository count, so the
-~30-repo multiroot workspaces are the worst case. It is also unmaintained
-(no release since ~2021), and current VS Code ships a built-in commit graph
-(the "Graph" section of the Source Control view) that covers the same need.
-
-**Reversed (August 2026): `mhutchie.git-graph` is back on the keep list.**
-Jason decided the built-in Graph view doesn't replace it for him and he wants
-Git Graph installed despite the multiroot scroll-lag cost documented above. Do
-not re-remove it on any machine; reinstall where a previous pass removed it
-(`code --install-extension mhutchie.git-graph`, or `code-server
---install-extension` on Remote-SSH hosts).
+- Jason using the extension decides, not repository evidence. Terraform has
+  repository evidence and is removed, because he does not use it.
+- The "no C# / no Rust in any repository" premises are machine-specific and
+  false on RyzenWhite: see Platform exceptions.
+- The ruff keep's "herdstone only" means the **herdstone repo** is present on
+  the machine (its ruff config is `backend/pyproject.toml`), not a hostname.
+- A Windows box reachable over Remote-SSH holds a live `~/.vscode-server` set
+  of its own, so the remote-server procedure applies on Windows too, with
+  `code-server.cmd` in place of `code-server`. The CLI mechanics there differ
+  from a plain `code` install.
+- `mhutchie.git-graph` is a keep. It makes the Source Control pane scroll
+  slowly in multiroot workspaces of about 30 repositories (its cost scales with
+  repository count; an A/B run with `code -n --disable-extension ...` shows
+  it), it is unmaintained, and VS Code ships a built-in commit graph. Jason
+  wants it installed anyway. Do not remove it on any machine, and install it
+  where it is missing (`code --install-extension mhutchie.git-graph`, or
+  `code-server --install-extension` on Remote-SSH hosts).
 
 ## Extensions to remove
 
@@ -162,7 +135,7 @@ Why each one goes:
   removal list on the remote side where the extensions appear. See below.
 
 The general rule these encode: the "no X in any repository" reasons in the
-table were measured on the machine that pass ran on. **Re-measure before
+table hold for the machine they were measured on. **Re-measure before
 acting** — `find ~/GitHub -maxdepth 3 -name Cargo.toml`, `-name "*.csproj"`,
 `-name "*.ps1"` — rather than trusting the reason text.
 
@@ -220,8 +193,8 @@ pack, Docker official extensions (`docker.docker`, `ms-azuretools.vscode-docker`
 whichever is present, markdownlint, prettier, prettier-sql, sqltools (+ pg
 driver), rainbow-csv, gc-excelviewer, sqlite-viewer (`qwtel.sqlite-viewer`),
 gitignore, git-graph
-(`mhutchie.git-graph` — reinstated after the fifth pass; Jason wants it despite
-the multiroot scroll-lag cost, do not re-remove), yaml
+(`mhutchie.git-graph` — Jason wants it despite the multiroot scroll-lag cost,
+do not remove), yaml
 (`redhat.vscode-yaml`, schema validation used everywhere), makefile-tools
 (`ms-vscode.makefile-tools`), open-in-github, dracula theme, great-icons,
 markdown-mermaid, graphviz-interactive-preview, pdf, stl-viewer, tailscale.
@@ -241,7 +214,7 @@ built-in**, so it shows up activating in `exthost.log` while being absent from
    description of what it does, whether anything in his repositories appears to
    use it, and a keep/remove recommendation — then act on his answers. Matching
    files in a repository are evidence the extension *could* be used, not that it
-   is — that assumption is what put Terraform on the keep list for two passes.
+   is — Terraform has matching files and is still a removal.
    When a keep rests only on file counts, say so and ask.
 3. Check the newest full session under the VS Code logs dir for extensions that
    fail to activate, repeated errors, or unresponsive-extension-host events, and
@@ -289,9 +262,6 @@ built-in**, so it shows up activating in `exthost.log` while being absent from
    settings keys tied to removed extensions (e.g. `sqlfluff.dialect`). Each
    machine's workspace file at `~/GitHub/<host>.code-workspace` is a symlink
    into a sibling `*_credentials/vscode/workspace.<host>.code-workspace` —
-   resolve the symlink and edit the real target. As of the RyzenWhite pass the
-   only files carrying a `recommendations` list are
-   the two work contexts' `*_credentials/vscode/workspace.<host>.code-workspace`
-   files, and
-   both list keep-list extensions only — nothing to prune. `workspace.ryzenwhite`
-   has no `extensions` block and empty `settings`.
+   resolve the symlink and edit the real target. Check each file for a
+   `recommendations` list; one that lists keep-list extensions only needs
+   nothing pruned.

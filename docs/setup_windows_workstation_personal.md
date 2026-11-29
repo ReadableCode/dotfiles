@@ -95,7 +95,7 @@ Add-Content -Path $PROFILE -Value 'path you found earlier'
 ## Deploy Configs
 
 Config deployment (VS Code settings, AutoHotkey startup scripts, ...) is
-manifest-driven — see [repo_deploy_configs.md](./deploy_configs.md):
+manifest-driven — see [repo_deploy_configs.md](./repo_deploy_configs.md):
 
 ```powershell
 cd ~\GitHub\dotfiles
@@ -200,11 +200,11 @@ A tie goes to winget, which ships with Windows 11, needs no admin for per-user
 installs and no bootstrap; Chocolatey is kept where its package is ahead or
 winget has none. The comparison is recorded next to the entry (as a trailing
 comment in the list, or in the context file's header), dated, so the next look
-starts from it. As of 2026-09-24: Claude on choco (2.7032.0 vs 1.44121.2),
+starts from it. Claude is on choco, and
 Slack, AWS CLI, Hoppscotch and Teams on winget, DBeaver on choco. Claude Code
-is on neither since 2026-10-02: both packages trail Anthropic's releases by
-days, and the choco shim sat ahead of `~\.local\bin` on PATH so T3 Code ran
-the stale copy and could not update it. It comes from Anthropic's installer
+is on neither: both packages trail Anthropic's releases by days, and a choco
+shim sits ahead of `~\.local\bin` on PATH, so T3 Code would run the stale
+copy and could not update it. It comes from Anthropic's installer
 (the `claude` step of `scripts/bootstrap.ps1`), which self-updates on launch;
 `app_removals.yaml` retires the choco copy. An app on both lists is reported
 by `app_removals.py` as a conflict and never has a copy removed until one list
@@ -331,7 +331,7 @@ apps, Claude). Pins whose identity is an AUMID are packaged apps and have no
 
 ## GitHub CLI Setup
 
-- Follow instructions in [setup_github_cli.md](./github-cli.md)
+- Follow instructions in [setup_github_cli.md](./setup_github_cli.md)
 
 ## Install Apps
 
@@ -373,7 +373,7 @@ winget
 
 #### Install MSYS2
 
-- Follow instructions in [setup_msys2.md](./msys2.md) to install MSYS2 with winget and install the POSIX tools (tmux, rsync, etc.) from the package list
+- Follow instructions in [setup_msys2.md](./setup_msys2.md) to install MSYS2 with winget and install the POSIX tools (tmux, rsync, etc.) from the package list
 
 ## Google Chrome
 

@@ -63,8 +63,8 @@ keeping direct IP working. The options that sound like they would are not that:
 Pro-server-only and concerns the web console, and the docs say nothing about
 what an empty or unreachable `rendezvous_server` does. The only documented way
 to have no contact with their servers is to point the client at a self-hosted
-hbbs, which is a bigger change than this needs. Checked 2026-11-09; the
-registration carries the ID and nothing about the session.
+hbbs, which is a bigger change than this needs. The registration carries the
+ID and nothing about the session.
 
 That is two options under `[options]` in `RustDesk2.toml`:
 
@@ -95,7 +95,7 @@ leaves every other key alone, as step 5d of `refresh_machine.py`, so a
 writes nothing. A host with no `rustdesk` block is a client only and the step
 changes nothing there.
 
-**Among the Macs only Envy serves RustDesk.** MacBookProM5 is a portable, runs
+**Among the Macs, Envy and Fuji serve RustDesk.** MacBookProM5 is a portable, runs
 no screen server of any kind, and is a client only, the same rule
 `setup_vnc_server.md` applies to VNC.
 

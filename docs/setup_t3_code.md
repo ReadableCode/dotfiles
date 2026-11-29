@@ -126,8 +126,7 @@ service first installed on an older release has no such line and keeps the
 old default, LAN on: it listens on `0.0.0.0:3773`, answers the whole LAN with
 only a pairing code as the lock, and `t3 status` reads `Local network on ·
 kept from an older install`. `t3 up --no-lan` writes the line and restarts the
-service; do it on any box whose status reads that (JasonZephyrus did until
-2026-11-10).
+service; do it on any box whose status reads that.
 
 ### Trap 1: `~/.local/bin` is not on a systemd user service's PATH
 
@@ -173,8 +172,8 @@ it's also in the Fedora package line in
 
 Nothing is deployed into `~/.t3/userdata/` ([Settings](#settings)). A new
 server starts from T3's defaults and a signed-in client pushes the five shared
-settings to it on its own. To start a personal machine from envy's provider
-setup instead, stop the service, copy envy's `settings.json` from the record
+settings to it on its own. To start a personal machine from the recorded
+provider setup instead, stop the service, copy `settings.json` from the record
 in `personal_credentials`, and start it again:
 
 ```bash
@@ -188,9 +187,9 @@ file is that server's own.
 
 ### Reachability: Tailscale Serve on the boot service
 
-No machine uses this now: every T3 host is linked to T3 Connect and reachable
-no other way. It is the fallback for an account that has run out of managed
-tunnels, and the last drop-in for it (JasonZephyrus) was retired 2026-11-10.
+No machine uses this: every T3 host is linked to T3 Connect and reachable no
+other way. It is the fallback for an account that has run out of managed
+tunnels.
 
 A service-managed box is loopback-only and linked to nothing by default. Only
 **T3 Connect** (`t3 connect link`) consumes one of the account's 3 managed
@@ -248,7 +247,7 @@ service stays `active` while the machine is gone from T3 Connect. Check the
 tunnel with `t3 connect status`, which should end `Other devices can reach
 this machine · Tunnel connected · 4 connections · HTTP2`. 0.1.8 starts
 cloudflared with `--metrics 127.0.0.1:0`, so its `/ready` endpoint is on a
-random port (`ss -tlnp | grep cloudflared`), no longer 20241.
+random port (`ss -tlnp | grep cloudflared`), not 20241.
 
 **`tailscale serve` needs an operator grant.** It is a state-changing command,
 so as a normal user it fails and the server logs a `WARN ... Failed to
@@ -347,7 +346,7 @@ sections below; this is the order that matters.
    `Singleton*` files, and if `open -a` still hangs, exec the binary in
    `Contents/MacOS/` directly (all commands in the quirks section).
 3. **Settings**: nothing is deployed ([Settings](#settings)). To start from
-   Envy's setup, quit the app and copy `settings.json`,
+   the recorded setup, quit the app and copy `settings.json`,
    `client-settings.json` and `keybindings.json` from
    `personal_credentials/t3code/` into `~/.t3/userdata/`, then relaunch. The
    first launch comes first because it creates that directory. From then on
@@ -760,30 +759,28 @@ while they were links into a checkout those writes went through the link: the
 machine was left with a modified tracked file, and git refused its next pull
 of that file.
 
-A record of envy's files is kept in `personal_credentials/t3code/`. Three
+A record of fuji's files is kept in `personal_credentials/t3code/`. Three
 `method: ingest` entries in `personal_manifest.yaml` (`t3code_settings`,
-`t3code_client_settings`, `t3code_keybindings`) run on envy alone: every
-deploy there writes envy's file over the record when the two differ, in
+`t3code_client_settings`, `t3code_keybindings`) run on fuji alone: every
+deploy there writes fuji's file over the record when the two differ, in
 canonical JSON, and leaves that checkout dirty to be committed by hand like
 the deployment map. Nothing reads the record back. It is in the private
 credentials repo because `settings.json` has a field for a provider password.
 `t3code/README.md` there says the same beside the files, and
 [repo_deploy_configs.md](repo_deploy_configs.md) describes the method.
 
-A machine that still has the old links loses them on its next `gitpullall`:
-the `keep_copy` removals replace each link with a regular file, so T3 keeps
-its settings. The files those links pointed at are deleted from their repos,
-so the link is usually dangling by the time prune reaches it; prune then
-writes the content git last held for the target, which is what the link
-showed. A running T3 saves a nearly empty `settings.json` back through the
-dangling link in the meantime; prune ignores that file and removes it from the
-checkout. Check with `ls -l ~/.t3/userdata/*.json`; none of the three should
-be a link.
+None of the three files in `~/.t3/userdata/` is a link
+(`ls -l ~/.t3/userdata/*.json`). Where one still is, `gitpullall` replaces it
+with a regular file holding the same content (the `keep_copy` removals), so T3
+keeps its settings. The repo files such a link points at are gone, so the link
+is usually dangling by then; prune writes the content git last held for the
+target, which is what the link showed. A running T3 saves a nearly empty
+`settings.json` back through a dangling link; prune ignores that file and
+removes it from the checkout.
 
-One case needs a hand. A machine whose T3 had already written through a link
-has a modified tracked file, and git refuses the pull that deletes it, so the
-new code never arrives. `gitpullall` there reports the repo as not pulled. On
-that machine, once:
+One case needs a hand. A machine whose T3 has written through such a link has
+a modified tracked file, and git refuses the pull that deletes it, so
+`gitpullall` there reports the repo as not pulled. On that machine, once:
 
 ```bash
 git -C ~/GitHub/dotfiles checkout -- application_configs/t3code
@@ -808,9 +805,9 @@ differ on <host>" banner. Reloads are visible in
 
 | File | In the repo? | Why |
 |------|--------------|-----|
-| `settings.json` | envy's copy, in `personal_credentials` | Provider instances, default model/effort. Has an `opencode.serverPassword` field, which is why the record is not in a public repo. |
-| `client-settings.json` | envy's copy, in `personal_credentials` | UI preferences (sidebar, diff, word wrap, ...). |
-| `keybindings.json` | envy's copy, in `personal_credentials` | Custom keybindings. |
+| `settings.json` | fuji's copy, in `personal_credentials` | Provider instances, default model/effort. Has an `opencode.serverPassword` field, which is why the record is not in a public repo. |
+| `client-settings.json` | fuji's copy, in `personal_credentials` | UI preferences (sidebar, diff, word wrap, ...). |
+| `keybindings.json` | fuji's copy, in `personal_credentials` | Custom keybindings. |
 | `desktop-settings.json` | no | Per-machine window bounds churn on every resize; also holds `serverExposureMode`. |
 | `connection-catalog.json` | never | Per-machine registry of paired environments (named `saved-environments.json` in newer source). **Not syncable even by hand**: the app writes `{version, encryptedCatalog}` where the payload is Electron `safeStorage` — DPAPI on Windows, Keychain on macOS — so it is keyed to one OS user on one machine. A copy from another box cannot decrypt, hand-written JSON is not the expected shape, and the only writer is the `desktop:set-connection-catalog` IPC channel, i.e. the GUI. Adding an environment is a GUI-only operation in 0.0.33; there is no CLI subcommand for it (every `t3` subcommand is server-side). |
 | `clerk-tokens.json`, `secrets/`, `statev2.sqlite`, `logs/`, `environment-id`, `server-runtime.json`, `~/.t3/caches/` | never | Auth tokens, signing keys, thread state — machine-private. |

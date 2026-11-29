@@ -243,7 +243,7 @@ ln -s ~/GitHub/dotfiles/ ~/
 
 The `.bashrc` / `.bash_aliases` links are manifest-driven (entries `bashrc`
 and `bash_aliases` in `deploy_manifest.yaml` — see
-[repo_deploy_configs.md](./deploy_configs.md)). Existing files are backed up to
+[repo_deploy_configs.md](./repo_deploy_configs.md)). Existing files are backed up to
 `data/config_backups/` and replaced by links to the repo versions:
 
 ```bash
@@ -290,8 +290,7 @@ one had been skipped for years on the machine it was written for.
 A release upgrade sets `Enabled: no` on **every** third-party source in
 `/etc/apt/sources.list.d/` and rewrites the old `.list` files as deb822
 `.sources`. Nothing re-enables them, so the app stops updating while apt keeps
-exiting 0. On this machine `code` sat on 1.71.0 (Sept 2022) from the 21.10 →
-24.04 upgrade for years for exactly this reason.
+exiting 0, and it can stay years behind unnoticed.
 
 The repair names **no packages**. A well-behaved third-party `.deb` registers its
 own apt source and key from its `postinst`, so `myupdater` finds the owning
@@ -955,8 +954,7 @@ version with no remote candidate.
 **Cause:** A release upgrade sets `Enabled: no` on every third-party source in
 `/etc/apt/sources.list.d/` and converts the old `.list` files to deb822
 `.sources`. Nothing re-enables them, so the app silently freezes at whatever
-version it had. On this machine that went unnoticed for two years — `code` sat
-at 1.71.0 (Sept 2022) from the 21.10 → 24.04 upgrade.
+version it had, and it can stay years behind unnoticed.
 
 **Fix: run `myupdater`.** `check_apt_sources()` finds every disabled source,
 identifies the owning package, and offers the repair per file — see

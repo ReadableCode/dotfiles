@@ -226,15 +226,15 @@ The Xcode 27 beta reworked the New Project flow. Differences from the classic fl
      `rmdir` failing means something was left behind — investigate before forcing. Note the *source* subfolder (`ProjectName/ProjectName/sources`) is canonical and should remain.
 
 3. **Placeholder bundle identifier.** Projects born via the untitled flow carry `devplaceholder.<RANDOM>.<name>` as the bundle ID, and if the project name contains an underscore, the ID inherits it — producing the build error *"invalid character in Bundle Identifier"* (only `A–Z a–z 0–9 - .` are legal). Fix:
-   - Target → **General → Identity → Bundle Identifier** → set to reverse-domain form, e.g. `me.tinkernet.appname`. Same ID across iOS/macOS destinations is fine and normal for one app.
+   - Target → **General → Identity → Bundle Identifier** → set to reverse-domain form, e.g. `com.example.appname`. Same ID across iOS/macOS destinations is fine and normal for one app.
    - **Check every destination and level**: each platform destination has its own ID slot, and stale values can hide in **Build Settings → All + Levels → search "bundle identifier"** at both TARGET and PROJECT level.
    - Definitive check/fix from the terminal (close the project first):
      ```bash
      grep -n "devplaceholder\|bad_name" path/to/Project.xcodeproj/project.pbxproj
-     sed -i '' 's/devplaceholder\.RANDOM\.bad_name/me.tinkernet.appname/g' path/to/Project.xcodeproj/project.pbxproj
+     sed -i '' 's/devplaceholder\.RANDOM\.bad_name/com.example.appname/g' path/to/Project.xcodeproj/project.pbxproj
      ```
    - If the error persists after the pbxproj greps clean: it's stale build state. **Shift+Cmd+K** (clean), rebuild; if still present, delete the project's DerivedData folder and reopen.
-   - Reverse-domain IDs are convention, not verification — nobody checks domain ownership. It exists to guarantee uniqueness by piggybacking on DNS as a namespace; hierarchy is reversed (general→specific) so identifiers group/sort by owner. Using a domain actually owned (`me.tinkernet.*`) guarantees no collisions with convention-followers.
+   - Reverse-domain IDs are convention, not verification — nobody checks domain ownership. It exists to guarantee uniqueness by piggybacking on DNS as a namespace; hierarchy is reversed (general→specific) so identifiers group/sort by owner. Using a domain you own guarantees no collisions with convention-followers.
 
 4. **Minimalist template.** The new template can be a single Swift file: `@main` app struct + ContentView + a `#Playground` block (the beta's inline-playgrounds feature; `import Playgrounds` and the block are droppable). No Assets catalog or separate App file may be visible.
 

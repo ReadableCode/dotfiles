@@ -1,6 +1,161 @@
 # Setup macOS Workstation
 
-## Start here: run bootstrap
+Follow the steps in order. Each one says what to do or links to the section or
+doc that does. Set the Mac up as new: no Migration Assistant and no restore
+from a backup, so everything on it comes from these repos.
+
+## Before the Mac arrives
+
+Do these on a machine that is already set up, then commit and push, so the new
+Mac finds itself in the repos on its first deploy.
+
+1. Pick its name. Every host-specific file is chosen by the short hostname.
+2. Add its record to the host inventory, `<context>_hosts.json` in the
+   credentials repo of the context that owns it: `name`, `contexts`, `user`,
+   `os`, `aliases`, `hardware`, plus the optional blocks it should act on
+   (`rustdesk`, `tailscale`). `hostname` (its address) is added in step 4
+   below. See [repo_context_credentials.md](./repo_context_credentials.md).
+3. Add its VS Code workspace files: `vscode/workspace.<host>.code-workspace`,
+   and `vscode/workspace.<context>.<host>.code-workspace` in each other
+   context's credentials repo. Copy them from a machine that holds the same
+   repos, without that machine's thread worktree folders and without any path
+   to a volume the new Mac will not have. See
+   [setup_vscode.md](./setup_vscode.md#workspace-files).
+4. Add its name to the `hosts:` lists it belongs in: the `<context>_repos.yaml`
+   files (which repos it clones) and the overlay manifests (which entries
+   deploy to it). Search those files for the machine it mirrors and add the new
+   name beside it.
+5. If its VS Code window is placed by a saved layout, add a title match for
+   `<host> (Workspace)` to `window_layouts.json`
+   ([Window layouts](#window-layouts-per-desktop)).
+6. Run a deploy on the machine that draws the deployment map and read the new
+   machine's column in `generated/deploy_map.txt`: it lists what the new Mac
+   will receive ([repo_deploy_configs.md](./repo_deploy_configs.md)).
+
+## On the new Mac
+
+The order is by what each step unlocks: first a way in for a machine that is
+already set up, then the repos, then the password manager, then every
+sign-in, then the rest.
+
+### Let another machine in
+
+1. **Name it.** System Settings → General → About → Name, then pin the shell's
+   hostname to it ([Set hostname](#set-hostname)). A deploy on a Mac with the
+   wrong name skips its host-specific files.
+2. **Turn on Remote Login.** System Settings → General → Sharing → Remote
+   Login ([Enable SSH Server](#enable-ssh-server)).
+3. **Authorize a set-up machine's key on it.** On that machine, once, with the
+   new Mac's account password:
+
+   ```bash
+   ssh-copy-id <user>@<name>.local
+   ```
+
+   From here every terminal step below can be run from that machine with
+   `ssh <user>@<name>.local`.
+4. **Give it a fixed address.** Reserve one for it on the router, put it in
+   the inventory record's `hostname`, and commit and push from the
+   credentials repo.
+5. **Make its own ssh key** ([Generate ssh keys](#generate-ssh-keys-if-needed))
+   and register the public key in two places. Neither needs a sign-in on the
+   new Mac:
+   - GitHub, from a browser that is already signed in on any machine
+     ([setup_git.md](./setup_git.md#generate-ssh-keys)).
+   - `~/.ssh/authorized_keys` on each machine that hosts a credentials repo,
+     from the set-up machine:
+
+     ```bash
+     ssh <user>@<name>.local 'cat ~/.ssh/id_rsa.pub' | ssh <user>@<hub> 'cat >> ~/.ssh/authorized_keys'
+     ```
+
+     Those machines and the clone URLs are in
+     `notes/cloning_credentials_repos.md` in the personal credentials repo.
+6. **Let the terminal reach the LAN**
+   ([Pre-authorize Local Network access](#pre-authorize-local-network-access-for-the-lan)).
+   The credentials repos are cloned over ssh from machines on the LAN.
+
+### Bring it up from the repos
+
+7. **Run bootstrap**, first with `--dry-run`, then for real with one
+   `--credentials <ssh-url>` per credentials repo
+   ([Run bootstrap](#run-bootstrap)).
+8. **If the new Mac's records are on a branch** that is not merged yet,
+   bootstrap has cloned the default branch, where this Mac is in no inventory.
+   Switch every checkout that has the branch, refresh, and do both once more,
+   because the first refresh clones the repos this Mac is now listed for:
+
+   ```bash
+   branch=<name>
+   for repo in ~/GitHub/*/; do git -C "$repo" fetch -q origin "$branch" 2>/dev/null && git -C "$repo" switch -q "$branch" && echo "$repo"; done
+   python3 ~/GitHub/dotfiles/src/refresh_machine.py
+   ```
+
+   Then `installmissing` in a new terminal offers the apps this Mac's contexts
+   add, which bootstrap could not see.
+9. **Open a new terminal** so the deployed shell config loads, and run
+   `gitpullall --check`. It reports anything still behind or undeployed and
+   changes nothing.
+
+### Sign in, password manager first
+
+10. **Bitwarden.** Open it and sign in before anything else: every sign-in
+    below takes its password from it.
+11. **Tailscale**: [setup_tailscale.md](./setup_tailscale.md).
+12. **Chrome**: sign in to each profile, then reinstall each profile's web
+    apps ([Chrome web apps](#chrome-web-apps-one-shim-per-site)).
+13. **Apps a package list cannot install**: sign in to the App Store, then
+    [mac_apps_non_brew.md](../app_lists/mac_apps_non_brew.md).
+14. **Mail, Calendar, Messages and Full Disk Access** for the local MCP server:
+    [setup_mac_mcp.md](./setup_mac_mcp.md).
+15. **T3 Code and Claude**: [setup_t3_code.md](./setup_t3_code.md). On the Mac
+    that keeps the T3 settings record, copy the recorded settings in before
+    the next deploy (the README beside the record says how).
+
+### Make it the desk machine
+
+16. **System settings**, each a short section below:
+    [scaling](#change-scaling),
+    [key repeat](#set-key-repeat-delay-and-rate),
+    [Dock and desktops](#enable-apps-collapsing-into-dock-icons),
+    [Dock order](#set-app-order-on-dock),
+    [menu bar](#trim-control-center-and-menu-bar),
+    [trackpad](#hid-configuration),
+    [Finder](#finder-configuration),
+    [auto punctuation](#disable-auto-punctuation).
+17. **Screen sharing.** On a desktop turn on Remote Management
+    ([Enable SSH Server](#enable-ssh-server)). A Mac on the hosts list of the
+    stay-unlocked entry gets its daemon from the next `gitpullall`, which asks
+    for the sudo password once
+    ([Stay unlocked](#stay-unlocked-after-a-screen-sharing-disconnect)).
+18. **Hammerspoon**: open it, grant Accessibility, reload the config
+    ([Hammerspoon](#hammerspoon-autohotkey-equivalent)). Window layouts are
+    saved per set of displays, so a Mac on the layouts entry's hosts list with
+    the same monitors as another one starts with that one's layouts.
+19. **Stream Deck**, if the deck is plugged into this Mac
+    ([Stream Deck](#stream-deck)).
+20. **Remote access**, for a Mac whose inventory record declares it:
+    [setup_rustdesk.md](./setup_rustdesk.md),
+    [setup_vnc_server.md](./setup_vnc_server.md).
+21. **Xcode**, if this Mac builds for iOS or watchOS and has the internal
+    space: [setup_xcode_beta.md](./setup_xcode_beta.md).
+
+### Finish
+
+22. **Complete its inventory record.** Run
+    `python3 ~/GitHub/dotfiles/src/host_facts.py` and copy the hardware facts
+    it prints into the record. Commit and push from the credentials repo.
+23. **Check.** `gitpullall --check` on this Mac reports nothing to do, and
+    from another machine its ssh alias connects.
+
+A Mac short on internal disk and carrying an external SSD has two more steps,
+[Moving Homebrew Cache](#moving-homebrew-cache) and
+[Moving Claude data directory](#moving-claude-data-directory-to-external-drive).
+Skip both when the internal disk is big enough.
+
+The rest of this page is the detail behind those steps.
+
+## Run bootstrap
 
 One command takes a bare Mac to cloned, synced, deployed and packaged. It is
 idempotent, so it doubles as a repair tool on a machine that already works:
@@ -10,9 +165,10 @@ curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/script
 ```
 
 Add `--dry-run` first to see what it would do without changing anything, and
-`--credentials <ssh-url>` (repeatable) to clone the credentials repos — their URLs are
-not in this public repo, see `notes/cloning_credentials_repos.md` in the personal credentials
-repo.
+`--credentials <ssh-url>` (repeatable) to clone the credentials repos. Their URLs
+are not in this public repo, see `notes/cloning_credentials_repos.md` in the personal
+credentials repo. To pass options through the pipe, end the line with
+`| bash -s -- --dry-run`.
 
 Bootstrap installs Homebrew, git and uv if missing, clones dotfiles to `~/GitHub`, runs
 `uv sync`, `clone_repos.py`, `sync_python_envs.py` and `deploy_configs.py`, then installs
@@ -20,17 +176,9 @@ the `brew` and `cask` lists of `app_lists/base_app_lists.yaml`, plus what this M
 via `scripts/install_mac_apps.sh` (which reports what is already installed and prompts once
 for the rest).
 
-**What bootstrap does not do**, and you still need from the rest of this document:
-
-- `app_lists/mac_apps_non_brew.md`: the Logitech vendor installers and App Store apps
-  (WireGuard, GLKVM)
-- macOS system settings: hostname, scaling, Finder behaviour, keyboard, Dock, power
-- signing in to iCloud / App Store
-- licensed apps and their keys
-- Xcode and the iOS / watchOS simulator runtimes, if this Mac builds for iOS or
-  watchOS and has the internal space (see `setup_xcode_beta.md`)
-
-The rest of this page is the reference detail behind those steps.
+Bootstrap does not change macOS settings, sign in to anything, install the
+apps in `mac_apps_non_brew.md`, or install Xcode. Those are the numbered steps
+above.
 
 ## Set hostname
 
@@ -249,7 +397,7 @@ Finder → View → Show Status Bar
 
 ## GitHub CLI Setup
 
-- Follow instructions in [setup_github_cli.md](./github-cli.md)
+- Follow instructions in [setup_github_cli.md](./setup_github_cli.md)
 
 ## Clone dotfiles
 
@@ -264,7 +412,7 @@ git clone git@github.com:ReadableCode/dotfiles.git
 
 All config links (zshrc, shared aliases, tmux, nvim, zed, VS Code, Hammerspoon,
 Claude settings, ...) are driven by `deploy_manifest.yaml` — see
-[repo_deploy_configs.md](./deploy_configs.md):
+[repo_deploy_configs.md](./repo_deploy_configs.md):
 
 ```bash
 cd ~/GitHub/dotfiles
@@ -366,7 +514,8 @@ A machine with no `zshenv_local.<host>` variant has no `~/.zshenv.local` at all
 
 ### Moving Claude data directory to external drive
 
-quit Claude fully first, then:
+Do this only when the internal disk is short on space and an external SSD is
+attached; otherwise leave the folder where it is. Quit Claude fully first, then:
 
 ```bash
 mv ~/Library/Application\ Support/Claude /Volumes/EnvyExtSSD/Claude
@@ -398,7 +547,7 @@ brew install --cask hammerspoon
 ```
 
 The dotfiles config is deployed by the manifest (entry `hammerspoon_init` in
-`deploy_manifest.yaml` — see [repo_deploy_configs.md](./deploy_configs.md)):
+`deploy_manifest.yaml` — see [repo_deploy_configs.md](./repo_deploy_configs.md)):
 
 ```bash
 cd ~/GitHub/dotfiles && uv run python src/deploy_configs.py
@@ -702,6 +851,21 @@ belongs there. The console line per attempt names the point and what it
 landed on, e.g. `drag Slack -> desktop 2 at gap 739-919 (x+829, on Slack
 AXToolbar History Navigation): ok`; `wl.grabPoints(win)` prints the candidates
 without dragging.
+
+## Stream Deck
+
+The Stream Deck app comes from the app lists, so bootstrap installs it. Its
+profiles are not deployed, because the app rewrites them on every key edit. A
+record of them is kept in the personal credentials repo instead (`streamdeck/`,
+a `method: ingest` entry, see [repo_deploy_configs.md](./repo_deploy_configs.md)).
+
+On a new Mac, copy the recorded profiles into place before opening the app for
+the first time, then plug the deck in. `streamdeck/README.md` beside the
+record has the commands.
+
+The keys that move windows call Hammerspoon's local server
+([Visual editor](#visual-editor)), so they work once Hammerspoon is running on
+the same Mac.
 
 ## Chrome web apps: one shim per site
 

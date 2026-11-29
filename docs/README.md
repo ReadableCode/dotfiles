@@ -65,11 +65,9 @@ prefixes; nothing lives unprefixed.
 
 ## `homelab_*` - Homelab infrastructure
 
-- [homelab_deployments.md](homelab_deployments.md) - Homelab Deployments
-- [homelab_hosts_access.md](homelab_hosts_access.md) - Homelab hosts: access facts an agent needs
-- [homelab_postgres_app_conventions.md](homelab_postgres_app_conventions.md) - Shared Postgres / PostgREST App Conventions
-- [homelab_unraid_drives.md](homelab_unraid_drives.md) - homelab_unraid_drives
-- [homelab_unraid_mem_logging.md](homelab_unraid_mem_logging.md) - Loop logging Unraid from powershell ssh client
+Not in this repo. Docs that say how the homelab is laid out and reached
+(hosts, addresses, access, deployments, drives) live in `docs/` of the private
+`personal_dev` repo.
 
 ## `howto_*` - Techniques and reference notes
 
@@ -77,7 +75,7 @@ prefixes; nothing lives unprefixed.
 - [howto_finding_files.md](howto_finding_files.md) - Find Artifacts of Syncing Issues
 - [howto_finding_strings_vscode.md](howto_finding_strings_vscode.md) - String Replacement with VSCode
 - [howto_formatting.md](howto_formatting.md) - Formatting
-- [howto_jupyterlab_cells.md](howto_jupyterlab_cells.md) - Running `# %%` cells in JupyterLab from T3 (tried 2026-10-16, not adopted)
+- [howto_jupyterlab_cells.md](howto_jupyterlab_cells.md) - Running `# %%` cells in JupyterLab from T3 (not adopted)
 - [howto_mac_disk_cleanup.md](howto_mac_disk_cleanup.md) - Mac Disk Cleanup
 - [howto_nicegui_quasar_layers.md](howto_nicegui_quasar_layers.md) - NiceGUI 3.x and Quasar cascade layers
 - [howto_rsync.md](howto_rsync.md) - Rsync Info
@@ -87,7 +85,7 @@ prefixes; nothing lives unprefixed.
 
 ## `plan_*` - Design plans
 
-- [plan_desk_dev_topology.md](plan_desk_dev_topology.md) - Plan: Desk and Dev Topology
+- [plan_desk_dev_topology.md](plan_desk_dev_topology.md) - Desk and Dev Topology
 - [plan_unified_device.md](plan_unified_device.md) - Crafting a Unified Device Ecosystem: The Agnostic Approach
 
 ## Directories

@@ -21,7 +21,7 @@ minus the `_credentials` suffix):
 
 | File | Purpose |
 |------|---------|
-| `acme_manifest.yaml` | Optional **overlay deploy manifest** — same entry schema as `deploy_manifest.yaml`, but its `repo:` paths are relative to `acme_credentials/`. Loaded automatically by `src/deploy_configs.py`; see [repo_deploy_configs.md](./deploy_configs.md). |
+| `acme_manifest.yaml` | Optional **overlay deploy manifest** — same entry schema as `deploy_manifest.yaml`, but its `repo:` paths are relative to `acme_credentials/`. Loaded automatically by `src/deploy_configs.py`; see [repo_deploy_configs.md](./repo_deploy_configs.md). |
 | `acme_hosts.json` | Optional **host inventory** — same schema in every context. A host record may carry `contexts: [...]`, the other contexts that machine works in (a personal dev box that also does a client's work). The record is the one membership declaration: a context's overlay manifests load, its repos are offered by `clone_repos.py` and the map draws them on a machine only when that machine's record is in the context. A checkout that sits on a box for another reason (the git hub of a credentials repo) makes it no member (the personal one is `personal_hosts.json`; there is no bare `hosts.json` fallback). |
 | `acme_app_lists.yaml` | Optional **context app list** - package manager to package names (`choco: [slack]`, `cask: [slack]`), the apps only this context's machines get. Read by `src/app_lists.py`, which every installer in `scripts/` asks; loaded only where the machine's record is in the context. See [repo_app_removals.md](./repo_app_removals.md), "Context app lists". |
 | `acme_mcp_servers.yaml` | Optional **MCP server declaration** - URL and env var *names* only; the generator resolves values from this repo's env file at deploy time. Stays here even though the links that register it deploy from the dev repo (below). |
@@ -100,11 +100,12 @@ See `docs/repo_philosophy.md` for the full category table.
   The `os` gate is what keeps an android tablet or a network switch from getting
   an alias that could never connect.
 
-  They are emitted on **every** platform and all launch TigerVNC's `vncviewer`
-  (macOS by its in-bundle path, Windows and Linux from `PATH`). They used to be
-  macOS-only and ran `open vnc://`, which hands the connection to Screen Sharing
-  — and Screen Sharing cannot reach wayvnc, which every Pi now runs. See
-  `docs/setup_vnc_server.md`, "Clients".
+  They are emitted on **every** platform. A Mac reaching a host whose server
+  Screen Sharing can negotiate with (every macOS target, and any host whose
+  record says `vnc_screen_sharing`) gets `open vnc://`; everything else
+  launches TigerVNC's `vncviewer` (macOS by its in-bundle path, Windows and
+  Linux from `PATH`), because Screen Sharing cannot reach wayvnc, which every
+  Pi runs. See `docs/setup_vnc_server.md`, "Clients".
 
   Two optional keys tune the target: `vnc_hostname` when screen sharing answers
   on a different address from ssh (a Tailscale name), and `vnc_port` when the

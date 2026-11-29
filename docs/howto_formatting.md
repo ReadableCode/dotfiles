@@ -5,12 +5,8 @@ Two tools, all configured in `pyproject.toml`. There is no `.flake8`, no
 
 ## Ruff
 
-`ruff` is both the formatter and the linter, and replaced `flake8` + `isort` on
-2026-09-19. It also replaced `.flake8`, `.isort.cfg` and a `[tool.flake8]`
-block that flake8 never read (it has no pyproject support). The old
-`.isort.cfg` additionally carried ten `known_third_party` names copied from a
-work repo - `brand_tools`, `concur_schemas`, `ap_vendor_split_hc_us` and
-friends - none of which have ever existed here.
+`ruff` is both the formatter and the linter. It covers what `flake8` and
+`isort` do, so neither is installed and neither has a config file here.
 
 ```bash
 uv run ruff format .          # apply the formatter
@@ -21,20 +17,19 @@ uv run ruff check .           # report only
 
 Config, all under `[tool.ruff]`:
 
-| Setting | Value | Was |
+| Setting | Value | Covers |
 | --- | --- | --- |
-| `line-length` | 120 | `.flake8 max-line-length` |
-| `lint.select` | `E`, `W`, `F`, `C90`, `I` | flake8's default set plus isort |
-| `lint.ignore` | `E203` | `.flake8 extend-ignore` (`W503` has no ruff equivalent) |
-| `lint.mccabe.max-complexity` | 15 | `.flake8 max-complexity` |
+| `line-length` | 120 | the formatter and the linter |
+| `lint.select` | `E`, `W`, `F`, `C90`, `I` | flake8's default set plus import sorting |
+| `lint.ignore` | `E203` | the one rule that disagrees with the formatter |
+| `lint.mccabe.max-complexity` | 15 | function complexity |
 
-`ruff format` is black-compatible. This repo did not previously run a
-formatter, so adopting it reformatted 38 files in one commit.
+`ruff format` is black-compatible.
 
 ## Format on save (this folder only)
 
 `.vscode/settings.json` in this repo points the Python formatter at ruff and
-turns the flake8 extension off, because this repo's venv no longer has flake8.
+turns the flake8 extension off, because this repo's venv has no flake8.
 
 It is **folder-scoped on purpose and must stay that way.** The user-level
 settings (`personal_credentials/vscode/settings.json`) keep black + isort +
@@ -83,8 +78,7 @@ Three hooks, deployed by the personal_dev overlay as symlinks into `.git/hooks/`
 The split is deliberate. A leaked client identifier must never enter history at
 all, so that check has to be the earlier one. Formatting is the opposite trade:
 a local commit stays cheap, but nothing should reach the remote needing a
-follow-up "fix lint" commit, which is what happened when a 122-character line
-sat on `master` for a day in September 2026.
+follow-up "fix lint" commit.
 
 `pre-push` runs the `--check` forms and never rewrites files. Fixing during a
 push would leave the corrected versions *outside* the commits being pushed, so

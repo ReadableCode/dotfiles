@@ -54,7 +54,7 @@ cd /storage/emulated/0/
 
 The `.bashrc` / `.bash_aliases` mappings live in `deploy_manifest.yaml`
 (entries `bashrc` and `bash_aliases` — Termux reports itself as Linux; see
-[repo_deploy_configs.md](./deploy_configs.md)). Termux usually has no `uv`, so the
+[repo_deploy_configs.md](./repo_deploy_configs.md)). Termux usually has no `uv`, so the
 same links from the manifest are created by hand here:
 
 ```bash
