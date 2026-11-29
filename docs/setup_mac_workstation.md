@@ -80,41 +80,28 @@ sign-in, then the rest.
 7. **Run bootstrap**, first with `--dry-run`, then for real with one
    `--credentials <ssh-url>` per credentials repo
    ([Run bootstrap](#run-bootstrap)).
-8. **If the new Mac's records are on a branch** that is not merged yet,
-   bootstrap has cloned the default branch, where this Mac is in no inventory.
-   Switch every checkout that has the branch, refresh, and do both once more,
-   because the first refresh clones the repos this Mac is now listed for:
-
-   ```bash
-   branch=<name>
-   for repo in ~/GitHub/*/; do git -C "$repo" fetch -q origin "$branch" 2>/dev/null && git -C "$repo" switch -q "$branch" && echo "$repo"; done
-   python3 ~/GitHub/dotfiles/src/refresh_machine.py
-   ```
-
-   Then `installmissing` in a new terminal offers the apps this Mac's contexts
-   add, which bootstrap could not see.
-9. **Open a new terminal** so the deployed shell config loads, and run
+8. **Open a new terminal** so the deployed shell config loads, and run
    `gitpullall --check`. It reports anything still behind or undeployed and
    changes nothing.
 
 ### Sign in, password manager first
 
-10. **Bitwarden.** Open it and sign in before anything else: every sign-in
+9. **Bitwarden.** Open it and sign in before anything else: every sign-in
     below takes its password from it.
-11. **Tailscale**: [setup_tailscale.md](./setup_tailscale.md).
-12. **Chrome**: sign in to each profile, then reinstall each profile's web
+10. **Tailscale**: [setup_tailscale.md](./setup_tailscale.md).
+11. **Chrome**: sign in to each profile, then reinstall each profile's web
     apps ([Chrome web apps](#chrome-web-apps-one-shim-per-site)).
-13. **Apps a package list cannot install**: sign in to the App Store, then
+12. **Apps a package list cannot install**: sign in to the App Store, then
     [mac_apps_non_brew.md](../app_lists/mac_apps_non_brew.md).
-14. **Mail, Calendar, Messages and Full Disk Access** for the local MCP server:
+13. **Mail, Calendar, Messages and Full Disk Access** for the local MCP server:
     [setup_mac_mcp.md](./setup_mac_mcp.md).
-15. **T3 Code and Claude**: [setup_t3_code.md](./setup_t3_code.md). On the Mac
+14. **T3 Code and Claude**: [setup_t3_code.md](./setup_t3_code.md). On the Mac
     that keeps the T3 settings record, copy the recorded settings in before
     the next deploy (the README beside the record says how).
 
 ### Make it the desk machine
 
-16. **System settings**, each a short section below:
+15. **System settings**, each a short section below:
     [scaling](#change-scaling),
     [key repeat](#set-key-repeat-delay-and-rate),
     [Dock and desktops](#enable-apps-collapsing-into-dock-icons),
@@ -123,29 +110,29 @@ sign-in, then the rest.
     [trackpad](#hid-configuration),
     [Finder](#finder-configuration),
     [auto punctuation](#disable-auto-punctuation).
-17. **Screen sharing.** On a desktop turn on Remote Management
+16. **Screen sharing.** On a desktop turn on Remote Management
     ([Enable SSH Server](#enable-ssh-server)). A Mac on the hosts list of the
     stay-unlocked entry gets its daemon from the next `gitpullall`, which asks
     for the sudo password once
     ([Stay unlocked](#stay-unlocked-after-a-screen-sharing-disconnect)).
-18. **Hammerspoon**: open it, grant Accessibility, reload the config
+17. **Hammerspoon**: open it, grant Accessibility, reload the config
     ([Hammerspoon](#hammerspoon-autohotkey-equivalent)). Window layouts are
     saved per set of displays, so a Mac on the layouts entry's hosts list with
     the same monitors as another one starts with that one's layouts.
-19. **Stream Deck**, if the deck is plugged into this Mac
+18. **Stream Deck**, if the deck is plugged into this Mac
     ([Stream Deck](#stream-deck)).
-20. **Remote access**, for a Mac whose inventory record declares it:
+19. **Remote access**, for a Mac whose inventory record declares it:
     [setup_rustdesk.md](./setup_rustdesk.md),
     [setup_vnc_server.md](./setup_vnc_server.md).
-21. **Xcode**, if this Mac builds for iOS or watchOS and has the internal
+20. **Xcode**, if this Mac builds for iOS or watchOS and has the internal
     space: [setup_xcode_beta.md](./setup_xcode_beta.md).
 
 ### Finish
 
-22. **Complete its inventory record.** Run
+21. **Complete its inventory record.** Run
     `python3 ~/GitHub/dotfiles/src/host_facts.py` and copy the hardware facts
     it prints into the record. Commit and push from the credentials repo.
-23. **Check.** `gitpullall --check` on this Mac reports nothing to do, and
+22. **Check.** `gitpullall --check` on this Mac reports nothing to do, and
     from another machine its ssh alias connects.
 
 A Mac short on internal disk and carrying an external SSD has two more steps,
