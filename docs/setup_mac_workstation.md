@@ -157,6 +157,26 @@ a sign-in on the new Mac:
   Those hosts and the clone URLs are in `notes/cloning_credentials_repos.md`
   in the personal credentials repo.
 
+**Keys a context names for its own repos.** A context whose repos do not use
+the machine's default key names the key they use as `ssh_key:` in its
+`<context>_repos.yaml`. List them on the set-up machine:
+
+```bash
+grep -h 'ssh_key: ~' ~/GitHub/*_credentials/*_repos.yaml
+```
+
+Make each one on the new Mac at the same path, pressing Enter for no
+passphrase, and register its `.pub` with that context's git host, signed in as
+the account that context uses:
+
+```bash
+ssh-keygen -t rsa -b 4096 -f ~/.ssh/<key name>
+cat ~/.ssh/<key name>.pub
+```
+
+Until a context's key exists and is registered, that context's repos fail to
+clone. `gitpullall` clones them once it is.
+
 ### 7. Let apps reach the LAN
 
 macOS blocks each app's LAN traffic until its one-time Local Network prompt is
