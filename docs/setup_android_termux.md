@@ -5,7 +5,7 @@
 Set up storage first (next section), then:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh | bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh)" bootstrap
 ```
 
 Add `--dry-run` first to see what it would do without changing anything. Bootstrap

@@ -7,7 +7,7 @@ packaged. It is idempotent, so it doubles as a repair tool on a machine that alr
 works:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh | bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh)" bootstrap
 ```
 
 Add `--dry-run` first to see what it would do without changing anything, and

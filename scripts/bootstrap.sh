@@ -4,8 +4,9 @@
 # Covers macOS, Linux, WSL and Termux. Every step is idempotent, so this doubles
 # as a repair tool: a second run on a working machine should change nothing.
 #
-# From a bare machine:
-#   curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh | bash
+# From a bare machine (as an argument, never piped into bash: the script asks
+# questions, and a piped script reads its own text as the answers):
+#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh)" bootstrap
 #
 # From an existing clone:
 #   bash scripts/bootstrap.sh --dry-run

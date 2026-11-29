@@ -1,8 +1,8 @@
 # Setup macOS Workstation
 
-Follow the steps in order. Each one says what to do or links to the section or
-doc that does. Set the Mac up as new: no Migration Assistant and no restore
-from a backup, so everything on it comes from these repos.
+Every step is written out here, in the order to do it. Set the Mac up as new:
+no Migration Assistant and no restore from a backup, so everything on it comes
+from these repos.
 
 ## Before the Mac arrives
 
@@ -13,8 +13,9 @@ Mac finds itself in the repos on its first deploy.
 2. Add its record to the host inventory, `<context>_hosts.json` in the
    credentials repo of the context that owns it: `name`, `contexts`, `user`,
    `os`, `aliases`, `hardware`, plus the optional blocks it should act on
-   (`rustdesk`, `tailscale`). `hostname` (its address) is added in step 4
-   below. See [repo_context_credentials.md](./repo_context_credentials.md).
+   (`rustdesk`, `tailscale`). `hostname` (its address) is added once the Mac
+   has a fixed address. See
+   [repo_context_credentials.md](./repo_context_credentials.md).
 3. Add its VS Code workspace files: `vscode/workspace.<host>.code-workspace`,
    and `vscode/workspace.<context>.<host>.code-workspace` in each other
    context's credentials repo. Copy them from a machine that holds the same
@@ -26,198 +27,269 @@ Mac finds itself in the repos on its first deploy.
    deploy to it). Search those files for the machine it mirrors and add the new
    name beside it.
 5. If its VS Code window is placed by a saved layout, add a title match for
-   `<host> (Workspace)` to `window_layouts.json`
-   ([Window layouts](#window-layouts-per-desktop)).
+   `<host> (Workspace)` to `window_layouts.json`, beside the entry of the
+   machine it mirrors.
 6. Run a deploy on the machine that draws the deployment map and read the new
    machine's column in `generated/deploy_map.txt`: it lists what the new Mac
    will receive ([repo_deploy_configs.md](./repo_deploy_configs.md)).
 
 ## On the new Mac
 
-The order is by what each step unlocks: first a way in for a machine that is
-already set up, then the repos, then the password manager, then every
+The order is by what each step unlocks: a usable keyboard and mouse, a way in
+for a machine that is already set up, the repos, the password manager, every
 sign-in, then the rest.
 
-### Let another machine in
+### 1. Keyboard and mouse
 
-1. **Name it.** System Settings → General → About → Name, then pin the shell's
-   hostname to it ([Set hostname](#set-hostname)). A deploy on a Mac with the
-   wrong name skips its host-specific files.
-2. **Turn on Remote Login.** System Settings → General → Sharing → Remote
-   Login ([Enable SSH Server](#enable-ssh-server)).
-3. **Authorize a set-up machine's key on it.** On that machine, once, with the
-   new Mac's account password:
+**Mouse wheel direction.** System Settings → Mouse → turn off **Natural
+scrolling**. Logi Options+ can hold the wheel direction per mouse (Standard),
+but it is installed in step 13; until then this is the switch.
 
-   ```bash
-   ssh-copy-id <user>@<name>.local
-   ```
-
-   From here every terminal step below can be run from that machine with
-   `ssh <user>@<name>.local`.
-4. **Give it a fixed address.** Reserve one for it on the router, put it in
-   the inventory record's `hostname`, and commit and push from the
-   credentials repo.
-5. **Make its own ssh key** ([Generate ssh keys](#generate-ssh-keys-if-needed))
-   and register the public key in two places. Neither needs a sign-in on the
-   new Mac:
-   - GitHub, from a browser that is already signed in on any machine
-     ([setup_git.md](./setup_git.md#generate-ssh-keys)).
-   - `~/.ssh/authorized_keys` on each machine that hosts a credentials repo,
-     from the set-up machine:
-
-     ```bash
-     ssh <user>@<name>.local 'cat ~/.ssh/id_rsa.pub' | ssh <user>@<hub> 'cat >> ~/.ssh/authorized_keys'
-     ```
-
-     Those machines and the clone URLs are in
-     `notes/cloning_credentials_repos.md` in the personal credentials repo.
-6. **Let the terminal reach the LAN**
-   ([Pre-authorize Local Network access](#pre-authorize-local-network-access-for-the-lan)).
-   The credentials repos are cloned over ssh from machines on the LAN.
-
-### Bring it up from the repos
-
-7. **Run bootstrap**, first with `--dry-run`, then for real with one
-   `--credentials <ssh-url>` per credentials repo
-   ([Run bootstrap](#run-bootstrap)).
-8. **Open a new terminal** so the deployed shell config loads, and run
-   `gitpullall --check`. It reports anything still behind or undeployed and
-   changes nothing.
-
-### Sign in, password manager first
-
-9. **Bitwarden.** Open it and sign in before anything else: every sign-in
-    below takes its password from it.
-10. **Tailscale**: [setup_tailscale.md](./setup_tailscale.md).
-11. **Chrome**: sign in to each profile, then reinstall each profile's web
-    apps ([Chrome web apps](#chrome-web-apps-one-shim-per-site)).
-12. **Apps a package list cannot install**: sign in to the App Store, then
-    [mac_apps_non_brew.md](../app_lists/mac_apps_non_brew.md).
-13. **Mail, Calendar, Messages and Full Disk Access** for the local MCP server:
-    [setup_mac_mcp.md](./setup_mac_mcp.md).
-14. **T3 Code and Claude**: [setup_t3_code.md](./setup_t3_code.md). On the Mac
-    that keeps the T3 settings record, copy the recorded settings in before
-    the next deploy (the README beside the record says how).
-
-### Make it the desk machine
-
-15. **System settings**, each a short section below:
-    [scaling](#change-scaling),
-    [key repeat](#set-key-repeat-delay-and-rate),
-    [Dock and desktops](#enable-apps-collapsing-into-dock-icons),
-    [Dock order](#set-app-order-on-dock),
-    [menu bar](#trim-control-center-and-menu-bar),
-    [trackpad](#hid-configuration),
-    [Finder](#finder-configuration),
-    [auto punctuation](#disable-auto-punctuation).
-16. **Screen sharing.** On a desktop turn on Remote Management
-    ([Enable SSH Server](#enable-ssh-server)). A Mac on the hosts list of the
-    stay-unlocked entry gets its daemon from the next `gitpullall`, which asks
-    for the sudo password once
-    ([Stay unlocked](#stay-unlocked-after-a-screen-sharing-disconnect)).
-17. **Hammerspoon**: open it, grant Accessibility, reload the config
-    ([Hammerspoon](#hammerspoon-autohotkey-equivalent)). Window layouts are
-    saved per set of displays, so a Mac on the layouts entry's hosts list with
-    the same monitors as another one starts with that one's layouts.
-18. **Stream Deck**, if the deck is plugged into this Mac
-    ([Stream Deck](#stream-deck)).
-19. **Remote access**, for a Mac whose inventory record declares it:
-    [setup_rustdesk.md](./setup_rustdesk.md),
-    [setup_vnc_server.md](./setup_vnc_server.md).
-20. **Xcode**, if this Mac builds for iOS or watchOS and has the internal
-    space: [setup_xcode_beta.md](./setup_xcode_beta.md).
-
-### Finish
-
-21. **Complete its inventory record.** Run
-    `python3 ~/GitHub/dotfiles/src/host_facts.py` and copy the hardware facts
-    it prints into the record. Commit and push from the credentials repo.
-22. **Check.** `gitpullall --check` on this Mac reports nothing to do, and
-    from another machine its ssh alias connects.
-
-A Mac short on internal disk and carrying an external SSD has two more steps,
-[Moving Homebrew Cache](#moving-homebrew-cache) and
-[Moving Claude data directory](#moving-claude-data-directory-to-external-drive).
-Skip both when the internal disk is big enough.
-
-The rest of this page is the detail behind those steps.
-
-## Run bootstrap
-
-One command takes a bare Mac to cloned, synced, deployed and packaged. It is
-idempotent, so it doubles as a repair tool on a machine that already works:
+**Stop the "identify your keyboard" window.** macOS keeps each keyboard's type
+in `/Library/Preferences/com.apple.keyboardtype.plist`, keyed by product and
+vendor id, and asks about a keyboard that has no record every time it
+connects. A keyboard behind a USB switch reconnects on every switch. Write the
+records for the desk's Logitech receivers (vendor 1133, type 40 is ANSI), in
+Terminal:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh | bash
+for product in 50475 50493 50504; do sudo defaults write /Library/Preferences/com.apple.keyboardtype keyboardtype -dict-add "$product-1133-0" -int 40; done
 ```
 
-Add `--dry-run` first to see what it would do without changing anything, and
-`--credentials <ssh-url>` (repeatable) to clone the credentials repos. Their URLs
-are not in this public repo, see `notes/cloning_credentials_repos.md` in the personal
-credentials repo. To pass options through the pipe, end the line with
-`| bash -s -- --dry-run`.
+For another keyboard, `hidutil list | grep -i -E 'keyboard|receiver'` prints
+its vendor and product id in hex; the record key is
+`<product id>-<vendor id>-0` with both in decimal. Types: 40 ANSI, 41 ISO,
+42 JIS. A record takes effect the next time the keyboard connects.
 
-Bootstrap installs Homebrew, git and uv if missing, clones dotfiles to `~/GitHub`, runs
-`uv sync`, `clone_repos.py`, `sync_python_envs.py` and `deploy_configs.py`, then installs
-the `brew` and `cask` lists of `app_lists/base_app_lists.yaml`, plus what this Mac's contexts add,
-via `scripts/install_mac_apps.sh` (which reports what is already installed and prompts once
-for the rest).
+**Key repeat.** System Settings → Keyboard: **Key repeat rate** all the way to
+Fast, **Delay until repeat** one notch left of Short.
 
-Bootstrap does not change macOS settings, sign in to anything, install the
-apps in `mac_apps_non_brew.md`, or install Xcode. Those are the numbered steps
-above.
+**Auto punctuation.** System Settings → Keyboard → Text Input → Edit: turn off
+**Add period with double-space** and the other automatic corrections.
 
-## Set hostname
+**Mouse speed.** System Settings → Mouse → **Tracking speed**: the seventh
+notch of ten (`defaults read -g com.apple.mouse.scaling` prints 1.5).
 
-System Settings → General → About sets the computer name and the local
-(Bonjour) name. It leaves `HostName` unset, and then the shell's `hostname`
-and the prompt take whatever name the LAN's DNS hands back for this Mac's
-address (a router can answer `Mac.ts.net lan`). Pin it to the same name:
+### 2. Name it
+
+System Settings → General → About → **Name**: type the Mac's name. Every
+host-specific file is chosen by it, so a deploy on a Mac with the wrong name
+skips them.
+
+That sets the computer name and the local (Bonjour) name and leaves `HostName`
+unset, and then the shell's `hostname` and the prompt take whatever name the
+LAN's DNS hands back for this Mac's address. Pin it to the same name, in
+Terminal:
 
 ```bash
 sudo scutil --set HostName "$(scutil --get LocalHostName)"
 ```
 
-## Always show all files
+### 3. Turn on Remote Login
+
+System Settings → General → Sharing → **Remote Login**: turn it on, then click
+the ⓘ beside it and set:
+
+- **Allow full disk access for remote users**: on. Without it an ssh session
+  cannot read Desktop, Documents, Downloads, Mail, Messages or an external
+  volume, and tools run over ssh fail there with "Operation not permitted".
+- **Allow access for**: **Only these users**, with **Administrators** in the
+  list (it is there by default).
+
+### 4. Authorize a set-up machine's key on it
+
+On a machine that is already set up, once:
 
 ```bash
-defaults write com.apple.finder AppleShowAllFiles -bool true && killall Finder
+ssh-copy-id <user>@<name>.local
 ```
 
-## Change scaling
+It asks whether to trust the new Mac (yes) and then for the new Mac's account
+password. Check that no password is asked any more:
 
-System Settings → Displays → More Space
+```bash
+ssh <user>@<name>.local hostname
+```
 
-## Set key repeat delay and rate
+From here every terminal step below can be run from that machine over ssh.
 
-System Settings → Keyboard
-Set "Key Repeat" to Fast and "Delay Until Repeat" to one click below short
+On a portable Mac, turn password logins off now that a key works.
+`sshd_config` includes `sshd_config.d/*` before its own settings and sshd keeps
+the first value it reads, so a file sorting before `100-macos.conf` wins, and
+launchd starts sshd per connection, so no restart is needed:
 
-## Enable apps collapsing into dock icons
+```bash
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' | sudo tee /etc/ssh/sshd_config.d/000-key-only.conf
+```
 
-1. Open System Settings → Desktop & Dock.
-2. Scroll to Windows & Apps.
-3. Enable “Prefer tabs when opening documents” → Always (optional).
-4. Then turn ON:
-  ✅ “Minimize windows into application’s icon”.
-4a. Mission control:
-  Enable Group applications by application
-5. Close Settings.
+Confirm from the other machine that
+`ssh -o PubkeyAuthentication=no <user>@<name>.local` is refused with
+`Permission denied (publickey)`.
 
-## Auto hide the dock
+### 5. Give it a fixed address
 
-1. Open System Settings → Desktop & Dock.
-2. Enable "Automaticcally Hide and Show the Dock"
+Reserve an address for the Mac on the router. Then, on the set-up machine, put
+it in the Mac's inventory record as `"hostname": "<address>"`
+(`<context>_hosts.json`) and commit and push that credentials repo. The ssh
+and vnc aliases on every machine use it from their next pull.
 
-## Disable Displays have separate spaces and other desktop settings
+### 6. Make its own ssh key and register it
 
-1. Open System Settings → Desktop & Dock.
-2. Scroll to Mission Control.
-3. Disable "Displays have separate spaces"
-4. Disable "Show suggested and recent applications in Dock"
-5. Disable "Automatically rearrange Spaces based on most recent use"
+In Terminal on the Mac. Press Enter at each prompt to accept the defaults:
 
-## Set app order on Dock
+```bash
+ssh-keygen -t rsa -b 4096
+cat ~/.ssh/id_rsa.pub
+```
+
+Register the public key (the line `cat` printed) in two places. Neither needs
+a sign-in on the new Mac:
+
+- **GitHub**, in a browser that is already signed in on any machine: profile
+  picture → Settings → SSH and GPG keys → New SSH key, paste it.
+- **`~/.ssh/authorized_keys` on each machine that hosts a credentials repo**,
+  from the set-up machine, once per host:
+
+  ```bash
+  ssh <user>@<name>.local 'cat ~/.ssh/id_rsa.pub' | ssh <user>@<hub> 'cat >> ~/.ssh/authorized_keys'
+  ```
+
+  Those hosts and the clone URLs are in `notes/cloning_credentials_repos.md`
+  in the personal credentials repo.
+
+### 7. Let apps reach the LAN
+
+macOS blocks each app's LAN traffic until its one-time Local Network prompt is
+approved, and the prompt is easy to lose. Allow the home subnet for every app
+instead, in Terminal on the Mac:
+
+```bash
+sudo defaults write com.apple.network.local-network AllowedWiFiLocalNetworkAddresses -array "192.168.86.0/24"
+sudo defaults write com.apple.network.local-network AllowedEthernetLocalNetworkAddresses -array "192.168.86.0/24"
+```
+
+A missed prompt looks like "No route to host" from a command-line tool, or
+"Transport error" from T3 Code, against a LAN host that pings fine. The denial
+is per binary: ssh can reach a host while a Python socket to it is refused.
+
+### 8. Run bootstrap
+
+In Terminal on the Mac. First see what it would do:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh)" bootstrap --dry-run
+```
+
+Then run it, with one `--credentials <ssh-url>` per credentials repo:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh)" bootstrap --credentials <ssh-url> --credentials <ssh-url>
+```
+
+The script is passed as an argument, never piped into bash: it asks questions,
+and a piped script reads its own text as the answers.
+
+It asks before installing Homebrew and uv, clones dotfiles to `~/GitHub`,
+clones the repos this Mac is listed for, syncs their Python environments,
+deploys the configs, then reports which apps of the `brew` and `cask` lists
+are already installed and asks before installing the rest. It is idempotent,
+so run it again any time: it changes nothing that is already right.
+
+It does not change macOS settings, sign in to anything, or install the apps of
+step 13 or Xcode.
+
+### 9. Open a new terminal and check
+
+A new terminal loads the deployed shell config. Then:
+
+```bash
+gitpullall --check
+```
+
+It reports anything still behind or undeployed and changes nothing.
+
+### 10. Bitwarden
+
+Open Bitwarden and sign in before anything else: every sign-in below takes its
+password from it.
+
+### 11. Tailscale
+
+Open Tailscale and sign in. A Mac whose inventory record has a
+`tailscale.advertise_routes` list becomes a subnet router on its next
+`gitpullall`; approving the route is in
+[setup_tailscale.md](./setup_tailscale.md).
+
+### 12. Chrome
+
+Open Chrome and sign in to each profile. Sync lists a profile's web apps but
+does not install them on this Mac: in each profile open `chrome://apps`,
+right-click each app, **Install**. For an app more than one profile uses, in
+each further profile open `chrome://apps`, right-click the app, **Create
+shortcuts...**, then fully quit the app and relaunch it from the Dock, which
+gives it a profile switcher.
+
+### 13. Apps a package list cannot install
+
+Sign in to the App Store, then install what
+[mac_apps_non_brew.md](../app_lists/mac_apps_non_brew.md) lists: the Logitech
+installers and the App Store apps. In Logi Options+, set the mouse's scroll
+wheel direction to **Standard**.
+
+### 14. Accounts and Full Disk Access
+
+System Settings → Internet Accounts: add each account the contexts'
+`<context>_macaccounts.yaml` files list, with **Mail** and **Calendars** on.
+Open Mail, Calendar and Messages once so each syncs its local copy.
+
+System Settings → Privacy & Security → **Full Disk Access**: turn on Terminal,
+Visual Studio Code, T3 Code and Claude. An app is listed after its first
+launch; add one that is missing with +, and restart an app after granting it.
+
+Import the **Add Reminder** shortcut, which the local MCP server adds
+reminders through:
+
+```bash
+cd ~/GitHub/dotfiles && uv run python src/shortcuts_export.py --sign application_configs/shortcuts/add_reminder.plist ~/Downloads/Add\ Reminder.shortcut
+```
+
+Double-click the file and choose Add Shortcut. Keep the name exactly
+`Add Reminder`. What each permission is for: [setup_mac_mcp.md](./setup_mac_mcp.md).
+
+### 15. T3 Code and Claude
+
+Open T3 Code once so it creates `~/.t3/userdata/`, quit it, copy the recorded
+settings in, and open it again:
+
+```bash
+cp ~/GitHub/personal_credentials/t3code/{settings,client-settings,keybindings}.json ~/.t3/userdata/
+```
+
+On the Mac that keeps the T3 settings record, do this before the next
+`gitpullall`: a deploy that runs while T3 still holds its defaults writes those
+defaults over the record.
+
+Leave telemetry on in the Claude settings: `DISABLE_TELEMETRY=1` silently
+disables `/remote-control`, which is how the mobile app reaches a session.
+
+Signing in, providers and GitHub:
+[setup_t3_code.md](./setup_t3_code.md), "New-Mac setup checklist".
+
+### 16. System settings
+
+**Displays**: More Space.
+
+**Desktop & Dock**:
+
+- Automatically hide and show the Dock: on.
+- Minimize windows into application icon: on.
+- Prefer tabs when opening documents: Always (optional).
+- Show suggested and recent apps in Dock: off.
+- Desktop & Stage Manager, the Show Desktop setting: Only in Stage Manager.
+- Mission Control: Automatically rearrange Spaces based on most recent use
+  off, Group windows by application on, Displays have separate Spaces off.
+
+**Dock order**, left to right:
 
 - Finder
 - Apps
@@ -266,31 +338,147 @@ Set "Key Repeat" to Fast and "Delay Until Repeat" to one click below short
 
 The Downloads stack and Trash sit past the divider at the end of the Dock.
 
-## Disable clicking desktop moves windows
+**Menu Bar**: turn off the items you do not need. Battery → Show Percentage
+on. Weather on, then click it in the menu bar and choose Open Weather to pick
+the city.
 
-1. Open System Settings → Desktop & Dock.
-2. Scroll to Desktop and Stage Manager.
-3. Change the "Show Desktop" setting to Only in Stage Manager
+**Trackpad**, when the Mac has one: Trackpad → Point & Click → Tap to click
+on. Accessibility → Pointer Control → Trackpad Options → Use trackpad for
+dragging on, with the dragging style you prefer.
 
-## Trim control center and menu bar
+**Finder** → Settings:
 
-System Settings → Menu Bar
+- General: New Finder windows show the home folder; Open folders in tabs
+  instead of new windows off.
+- Tags: uncheck all.
+- Advanced: Show all filename extensions on; Keep folders on top in windows
+  when sorting by name on; When performing a search: Search the Current
+  Folder.
 
-1. Disable items in Menu Bar that you do not need.
+Finder → View → Show Path Bar, and Show Status Bar. Hidden files always
+visible:
 
-## Show battery percentage and weather
+```bash
+defaults write com.apple.finder AppleShowAllFiles -bool true && killall Finder
+```
 
-System Settings → Menu Bar → Battery
+### 17. Screen sharing
 
-1. Turn ON “Show Percentage”.
+A desktop only. A portable Mac keeps Remote Management and Screen Sharing off
+and carries `"vnc_server": false` in the inventory.
 
-System Settings → Menu Bar → Weather
+System Settings → General → Sharing → **Remote Management**: turn it on. It
+opens a list of what a remote user may do: tick every box. Then click the ⓘ
+beside Remote Management and set:
 
-1. Turn ON “Weather”.
-2. Click on the Weather item in Menu Bar
-3. Click open weather to select your preferred city and settings
+- **Allow access for**: **Only these users**, with **Administrators** in the
+  list.
+- **Computer Settings...**: **Show Remote Management status in menu bar** on,
+  **Anyone may request permission to control screen** off, **VNC viewers may
+  control screen with password** on, with a password. The password is
+  machine-local and in no repo.
 
-## Lid (a laptop you don't take with you)
+A Mac on the hosts list of the stay-unlocked manifest entry gets its daemon
+from the next `gitpullall`, which asks for the sudo password once. It keeps
+the Mac unlocked after a Screen Sharing disconnect and puts a viewer holding
+only the VNC password straight on the console session.
+
+### 18. Hammerspoon and Maccy
+
+Open Hammerspoon from `/Applications`; it lives in the menu bar. Click its
+icon → **Reload Config**, and grant it Accessibility when prompted (System
+Settings → Privacy & Security → Accessibility). Its config and the saved
+window layouts are already deployed. Layouts are saved per set of displays, so
+a Mac on the layouts entry's hosts list with the same monitors as another one
+has that one's layouts: `Ctrl+Shift+L` applies them to every desktop.
+
+Open Maccy once so it starts keeping clipboard history. Its default hotkey,
+`Cmd+Shift+C`, is taken by a Hammerspoon hotkey; set another in Maccy →
+Preferences to open it from the keyboard.
+
+### 19. Stream Deck
+
+When the deck is plugged into this Mac. The app is installed from the app
+lists; its profiles are not deployed, because the app rewrites them on every
+key edit. Before opening the app for the first time, copy the recorded
+profiles into place:
+
+```bash
+mkdir -p ~/Library/Application\ Support/com.elgato.StreamDeck
+cp -R ~/GitHub/personal_credentials/streamdeck/ProfilesV3 ~/Library/Application\ Support/com.elgato.StreamDeck/
+```
+
+Then plug the deck in and open the app. If the app has already run, quit it
+from its menu bar icon and move its own `ProfilesV3` folder aside before the
+copy. The keys that move windows call Hammerspoon's local server, so they work
+once Hammerspoon is running on the same Mac.
+
+### 20. Remote access
+
+For a Mac whose inventory record declares it:
+[setup_rustdesk.md](./setup_rustdesk.md), "Host setup", and
+[setup_vnc_server.md](./setup_vnc_server.md).
+
+### 21. VS Code
+
+Open this Mac's workspace, `~/GitHub/<name>.code-workspace`, and each
+one-context workspace beside it (`<name>-<context>.code-workspace`).
+Extensions and sign-in: [setup_vscode.md](./setup_vscode.md). Python comes
+from uv, which bootstrap installed ([setup_python.md](./setup_python.md)). A
+Mac that runs containers: [setup_docker.md](./setup_docker.md).
+
+### 22. Xcode
+
+When this Mac builds for iOS or watchOS and has the internal space:
+[setup_xcode_beta.md](./setup_xcode_beta.md).
+
+### 23. Complete its inventory record
+
+```bash
+python3 ~/GitHub/dotfiles/src/host_facts.py
+```
+
+Copy the hardware facts it prints into the Mac's inventory record, then commit
+and push from the credentials repo.
+
+### 24. Check
+
+`gitpullall --check` on this Mac reports nothing to do, and from another
+machine its ssh alias connects.
+
+## Only on a Mac short on internal disk
+
+### Cleaning up brew to get disk space back
+
+```bash
+brew cleanup --prune=all
+```
+
+Do not `rm -rf ~/Library/Caches/Homebrew` on a host that redirects its cache:
+that path is the abandoned pre-redirect copy, not the live one. `brew --cache`
+says where the live cache actually is; `scripts/mac_cleanup_all.py` asks the
+tool for the same reason.
+
+### Moving Homebrew Cache
+
+Do this when the internal disk is short on space and an external SSD is
+attached; otherwise keep the defaults.
+
+```bash
+
+### Moving Claude data directory to external drive
+
+Do this only when the internal disk is short on space and an external SSD is
+attached; otherwise leave the folder where it is. Quit Claude fully first, then:
+
+```bash
+mv ~/Library/Application\ Support/Claude /Volumes/EnvyExtSSD/Claude
+ln -s /Volumes/EnvyExtSSD/Claude ~/Library/Application\ Support/Claude
+```
+
+## Only on a laptop that stays on the desk
+
+### Lid
 
 On a Mac laptop you don't plan to take with you, keep it from sleeping when
 the lid closes, on power or on battery. macOS has no lid action to change: a
@@ -303,7 +491,7 @@ sudo pmset -a disablesleep 1
 pmset -g | grep SleepDisabled   # 1
 ```
 
-## Thunderbolt dock (Corsair TBT100)
+### Thunderbolt dock (Corsair TBT100)
 
 The dock's HDMI ports sit behind an ITE DisplayPort-to-HDMI bridge. When the
 monitor on that cable is off or switched to another input it returns no EDID,
@@ -345,204 +533,7 @@ CGCompleteDisplayConfiguration(cfg, .permanently)
 Note for any log work on this machine: inside a non-interactive zsh a bare
 `log` is the zsh builtin and returns nothing; use `/usr/bin/log show`.
 
-## HID Configuration
-
-1. **System Settings → Trackpad → Point & Click**  
-2. Turn on tap to click
-
-### Enable tap dragging
-
-Open System Settings → Accessibility → Pointer Control.  ￼
- 2. Click on Trackpad Options…
- 3. Check “Use trackpad for dragging”. Then choose your preferred dragging style:
- • “without Drag Lock” — you double-tap and hold the second tap, and then drag, releasing ends drag.  ￼
- • “with Drag Lock” — you double-tap and drag, and you can lift your finger and continue dragging; end by tapping again
-
-## Finder Configuration
-
-Finder → Settings → Disable "Open folders in tabs instead of new windows"
-
-Finder → Settings → New Finder windows show: → Select home folder
-
-Finder → Settings → Tags → Uncheck all tags
-
-Finder → Settings → Advanced → Enable “Show all filename extensions”
-
-Finder → Settings → Advanced → Enable “Keep Folders on Top In Windows when sorting by name”
-
-Finder → Settings → Advanced → “When performing a search" → Change to "search the current folder"
-
-Finder → View → Show Path Bar
-
-Finder → View → Show Status Bar
-
-- To show hidden files and folders, open a finder window and press `Command + Shift + .`
-
-## Git Setup
-
-- Follow instructions in [setup_git.md](./setup_git.md)
-
-## GitHub CLI Setup
-
-- Follow instructions in [setup_github_cli.md](./setup_github_cli.md)
-
-## Clone dotfiles
-
-```bash
-cd ~
-mkdir GitHub
-cd GitHub
-git clone git@github.com:ReadableCode/dotfiles.git
-```
-
-## Deploy configs (zshrc and friends)
-
-All config links (zshrc, shared aliases, tmux, nvim, zed, VS Code, Hammerspoon,
-Claude settings, ...) are driven by `deploy_manifest.yaml` — see
-[repo_deploy_configs.md](./repo_deploy_configs.md):
-
-```bash
-cd ~/GitHub/dotfiles
-uv run python src/deploy_configs.py status      # preview / drift report
-uv run python src/deploy_configs.py             # deploy
-```
-
-Any pre-existing `~/.zshrc` is backed up to `data/config_backups/` and
-replaced by a link to the repo version.
-
-## Brew Setup
-
-- Install brew, run one line at a time in terminal:
-
-```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-# follow prompts to add pathing to shell profile
-brew update
-brew upgrade
-brew upgrade --cask
-brew cleanup
-```
-
-- Install the `brew` and `cask` lists of `app_lists/base_app_lists.yaml` with the installer,
-  which lists what is already present and prompts once for the rest (this is what
-  bootstrap runs):
-
-```bash
-bash ~/GitHub/dotfiles/scripts/install_mac_apps.sh
-```
-
-- See [mac_apps_non_brew.md](../app_lists/mac_apps_non_brew.md) for tools not in the brew lists
-
-### Cleaning up brew to get disk space back
-
-```bash
-brew cleanup --prune=all
-```
-
-Do not `rm -rf ~/Library/Caches/Homebrew` on a host that redirects its cache:
-that path is the abandoned pre-redirect copy, not the live one. `brew --cache`
-says where the live cache actually is; `scripts/mac_cleanup_all.py` asks the
-tool for the same reason.
-
-### Moving Homebrew Cache
-
-Do this when the internal disk is short on space and an external SSD is
-attached; otherwise keep the defaults.
-
-```bash
-# create new cache directory
-mkdir -p /Volumes/EnvyExtSSD/HomebrewCache
-# set permissions for current user
-sudo chown -R $(whoami) /Volumes/EnvyExtSSD/HomebrewCache
-```
-
-Persist it in the machine-local zsh config. `~/.zshenv.local` is a symlink
-deployed by `deploy_configs.py`, so edit the repo file, not the link:
-
-```bash
-$EDITOR ~/GitHub/dotfiles/application_configs/bash/zshenv_local.envy
-```
-
-It must be `.zshenv`, not `.zshrc`. `.zshrc` is read by interactive shells
-only, so exports placed there are invisible to every script, launchd job, cron
-entry and agent tool call, and each of those then rebuilds its cache under
-`~`, on the disk the redirect exists to protect. That is exactly the failure
-this avoids: with the exports in `~/.zshrc.local` instead, 4.7 GB of duplicate
-`Homebrew`, `go-build` and `uv` caches quietly grew on the internal disk.
-Check both kinds of shell agree after any change:
-
-```bash
-zsh -c 'echo $HOMEBREW_CACHE'      # non-interactive - the one that regressed
-zsh -lic 'echo $HOMEBREW_CACHE'    # interactive
-```
-
-The exports are unconditional on purpose. If the SSD is not mounted,
-brew/go fail instead of rebuilding the caches on the internal disk the
-redirect exists to protect; the shell prints a warning to stderr saying the
-volume is missing, so a failing `brew install` is easy to explain. Nothing in
-`.zshenv` may print to *stdout*: a stdio MCP server is started through a shell
-and a banner there breaks the JSON-RPC framing.
-
-The uv cache stays on the internal disk, and `UV_CACHE_DIR` must not be set.
-Only caches a tool consumes itself belong on the SSD. uv's cache is different:
-every `uv sync` links each package from the cache into the repo's `.venv`, an
-APFS clone on macOS that shares blocks with the cache, so one copy of pandas
-serves every repo that pins it. A clone cannot cross volumes, so redirecting
-the cache makes uv fall back silently to full copies: 5.5 GB of venvs across
-19 repos on the internal disk against a 480 MB cache on the SSD. Venvs created
-while it is redirected stay copies until re-created; a `uv sync --reinstall`
-in the repo rebuilds them as clones.
-
-A machine with no `zshenv_local.<host>` variant has no `~/.zshenv.local` at all
-(there is no bare default); `.zshenv` skips it and the manifest entry reports
-`SKIP_VARIANT`.
-
-## Claude Setup
-
-### Moving Claude data directory to external drive
-
-Do this only when the internal disk is short on space and an external SSD is
-attached; otherwise leave the folder where it is. Quit Claude fully first, then:
-
-```bash
-mv ~/Library/Application\ Support/Claude /Volumes/EnvyExtSSD/Claude
-ln -s /Volumes/EnvyExtSSD/Claude ~/Library/Application\ Support/Claude
-```
-
-### Telemetry stays on
-
-`DISABLE_TELEMETRY=1` silently disables `/remote-control`, which is how the
-mobile app reaches a session. Leave telemetry on in the Claude settings.
-
-## Clipboard History (Maccy)
-
-macOS has no built-in clipboard history. Install Maccy for a free, minimal visual clipboard manager:
-
-```bash
-brew install --cask maccy
-```
-
-- Open Maccy → Preferences → set hotkey (default: `Cmd+Shift+C`)
-- Shows a searchable visual list of recent clipboard items
-
-## Hammerspoon (AutoHotkey equivalent)
-
-Hammerspoon is a free Mac automation tool scriptable in Lua — use it for hotkeys, window management, and macros.
-
-```bash
-brew install --cask hammerspoon
-```
-
-The dotfiles config is deployed by the manifest (entry `hammerspoon_init` in
-`deploy_manifest.yaml` — see [repo_deploy_configs.md](./repo_deploy_configs.md)):
-
-```bash
-cd ~/GitHub/dotfiles && uv run python src/deploy_configs.py
-```
-
-- Launch Hammerspoon from `/Applications` — it lives in the menu bar
-- Click the menu bar icon → **Reload Config**
-- Grant Accessibility permissions when prompted: System Settings → Privacy & Security → Accessibility
+## How Hammerspoon is set up
 
 Current hotkeys defined in `application_configs/hammerspoon/init.lua`:
 
@@ -839,21 +830,6 @@ landed on, e.g. `drag Slack -> desktop 2 at gap 739-919 (x+829, on Slack
 AXToolbar History Navigation): ok`; `wl.grabPoints(win)` prints the candidates
 without dragging.
 
-## Stream Deck
-
-The Stream Deck app comes from the app lists, so bootstrap installs it. Its
-profiles are not deployed, because the app rewrites them on every key edit. A
-record of them is kept in the personal credentials repo instead (`streamdeck/`,
-a `method: ingest` entry, see [repo_deploy_configs.md](./repo_deploy_configs.md)).
-
-On a new Mac, copy the recorded profiles into place before opening the app for
-the first time, then plug the deck in. `streamdeck/README.md` beside the
-record has the commands.
-
-The keys that move windows call Hammerspoon's local server
-([Visual editor](#visual-editor)), so they work once Hammerspoon is running on
-the same Mac.
-
 ## Chrome web apps: one shim per site
 
 Chrome on macOS creates exactly one app shim per web-app id, shared by every
@@ -872,15 +848,7 @@ marks as not installed on this Mac and gives no shim. Fix: chrome://apps in
 that profile, right-click the app, Install; the shim returns at the same path.
 Nothing in the app lists or `app_removals.yaml` removes shims.
 
-## Enable SSH Server
-
-- System Settings -> General -> Sharing -> Remote Management (desktops only;
-  a portable Mac keeps Remote Management and Screen Sharing off and carries
-  `"vnc_server": false` in the inventory, see `setup_vnc_server.md`)
-- System Settings -> General -> Sharing -> Remote Login (Allow access for:
-  Only these users -> Administrators)
-
-### Stay unlocked after a Screen Sharing disconnect
+## Stay unlocked after a Screen Sharing disconnect
 
 Screen Sharing puts the Mac back in the state it found it: a session that
 started at the lock screen locks again on disconnect (`ScreensharingAgent` calls
@@ -908,100 +876,3 @@ by its `hosts` list to the Macs that want it; `gitpullall` on one of them asks
 for the sudo password once when it has a system file to place. Anyone at the
 desk can use such a Mac after a disconnect, and the VNC password alone reaches
 the desktop, so a Mac joins the list only on purpose.
-
-### Key-only logins on portable Macs
-
-Once a key login from another machine works (its `id_rsa.pub` is in
-`~/.ssh/authorized_keys` here), turn password and keyboard-interactive logins
-off. `sshd_config` includes `sshd_config.d/*` before its own settings and sshd
-keeps the first value it reads, so a file sorting before `100-macos.conf` wins.
-launchd starts sshd per connection, so no restart is needed.
-
-```bash
-printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' | sudo tee /etc/ssh/sshd_config.d/000-key-only.conf
-```
-
-Confirm from the other machine that `ssh -o PubkeyAuthentication=no jason@<host>`
-is refused with `Permission denied (publickey)`.
-
-### Generate ssh keys if needed
-
-- open terminal and run commands:
-
-  ```bash
-  cd ~
-  ls -a
-  ```
-  
-- if .ssh directory doesn't exist:
-
-  ```bash
-  mkdir .ssh
-  ```
-  
-- enter .ssh directory
-
-  ```bash
-  cd .ssh
-  ```
-  
-- if .pub key doesn't exist:
-
-  ```bash
-  ssh-keygen -t rsa -b 4096
-  # press enter to accept defaults
-  ```
-
-- To create an additional key or with a different name:
-
-  ```bash
-  ssh-keygen -t rsa -b 4096 -f ~/.ssh/key_name
-  ```
-  
-- Run the following command and copy just the key if needed to deploy:
-
-  ```bash
-  cat ~/.ssh/id_rsa.pub
-  ```
-
-## Pre-authorize Local Network access for the LAN
-
-macOS's Local Network privacy check (System Settings → Privacy & Security →
-Local Network) blocks each app's LAN traffic until its one-time prompt is
-approved. Symptoms of a missed/denied prompt: "No route to host" from CLI
-tools (e.g. Claude Code) or "Transport error" from T3 Code remote
-environments, against LAN hosts that ping fine from Terminal. The prompt is
-easy to lose and can't be clicked in headless/agent-driven setups, so
-allowlist the home subnet system-wide instead of relying on per-app toggles:
-
-```bash
-sudo defaults write com.apple.network.local-network AllowedWiFiLocalNetworkAddresses -array "192.168.86.0/24"
-sudo defaults write com.apple.network.local-network AllowedEthernetLocalNetworkAddresses -array "192.168.86.0/24"
-```
-
-The denial is per binary and inconsistent: in one session `/usr/bin/ssh` and
-`nc -z` reached LAN hosts while venv Python sockets to the same host got
-errno 65 "No route to host". A Python LAN failure next to a working ssh does
-not rule this permission out; check from your own terminal before concluding a
-host is down.
-
-## Disable auto punctuation
-
-System Settings → Keyboard → Text Input → U.S. -> Edit -> Turn off dobule space to period and other auto punctuation features
-
-## Python Setup
-
-- Follow instructions in [setup_python.md](./setup_python.md)
-
-## VSCode Setup
-
-- Follow instructions in [setup_vscode.md](./setup_vscode.md)
-
-## Docker Setup
-
-- Follow instructions in [setup_docker.md](./setup_docker.md)
-
-## T3 Code Setup
-
-- Installed from the app lists of each context that uses it (`cask "t3-code"`); to connect agents and set up
-  providers, follow instructions in [setup_t3_code.md](./setup_t3_code.md)

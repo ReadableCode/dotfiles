@@ -69,7 +69,7 @@ flags meetings that overlap across accounts:
 On a bare machine, the bootstrap scripts do everything:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh | bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh)" bootstrap
 ```
 
 ```powershell
