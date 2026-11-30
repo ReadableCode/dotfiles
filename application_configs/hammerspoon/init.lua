@@ -956,10 +956,16 @@ end
 
 -- Which desktop does this window belong on? Sources, in order:
 --   the app's assignment, then a rectangle whose title match fits this window,
+--   then the one desktop that has an entry for the app with no title match,
 --   then - if the app has rectangles on exactly one desktop - that one.
 -- Anything ambiguous returns nil and the window is left where it is. Two
 -- Personal Calendar entries on different desktops with no match is ambiguous;
 -- three VS Code entries with distinct matches is not.
+--
+-- The entry with no match is "every other window of this app". It is how a
+-- browser keeps one named profile on one desktop and the rest on another
+-- without naming the rest: what a profile is called in the title differs from
+-- Mac to Mac, and a Mac with a single profile puts no name in the title at all.
 function wl.targetDesktop(win, doc)
     doc = doc or wl.desktopRules()
     local app = win:application():name()
@@ -969,21 +975,27 @@ function wl.targetDesktop(win, doc)
 
     local title = win:title() or ""
     local matched, matchedN = {}, 0
+    local plain, plainN = {}, 0
     local desktops, desktopN = {}, 0
     for k, list in pairs(doc) do
         if tostring(k):match("^%d+$") and type(list) == "table" then
             for _, item in ipairs(list) do
                 if item.app == app then
-                    if not desktops[tonumber(k)] then
-                        desktops[tonumber(k)] = true
+                    local n = tonumber(k)
+                    if not desktops[n] then
+                        desktops[n] = true
                         desktopN = desktopN + 1
                     end
                     -- counted per desktop: the same entry in two display sets is
                     -- one answer, not an ambiguity
-                    if item.match and item.match ~= "" and title:find(item.match, 1, true)
-                        and not matched[tonumber(k)] then
-                        matched[tonumber(k)] = true
-                        matchedN = matchedN + 1
+                    if item.match and item.match ~= "" then
+                        if title:find(item.match, 1, true) and not matched[n] then
+                            matched[n] = true
+                            matchedN = matchedN + 1
+                        end
+                    elseif not plain[n] then
+                        plain[n] = true
+                        plainN = plainN + 1
                     end
                 end
             end
@@ -991,6 +1003,8 @@ function wl.targetDesktop(win, doc)
     end
     if matchedN == 1 then for d in pairs(matched) do return d end end
     if matchedN > 1 then return nil end
+    if plainN == 1 then for d in pairs(plain) do return d end end
+    if plainN > 1 then return nil end
     if desktopN == 1 then for d in pairs(desktops) do return d end end
     return nil
 end
@@ -1371,6 +1385,12 @@ local function openArgs(item)
     return { "-g", "-a", app }
 end
 
+-- Entries whose title match never showed up after being opened, until the
+-- next config reload. A match that fits no window on this Mac (a profile that
+-- is named differently here) would otherwise open one more window on every
+-- run; this way it opens one, says so, and stops.
+wl.openGaveUp = {}
+
 -- What a run would open: the attached display set's entries that carry "open"
 -- and have no window, given the titles seen on every desktop. An entry with
 -- no match is missing only when its app is not running. Each app and match is
@@ -1391,9 +1411,12 @@ function wl.openPlan(seen)
                 local matched = item.match and item.match ~= ""
                 local missing
                 if matched then missing = not hasWindow(seen, item) else missing = not isRunning(item) end
-                if missing then
+                if missing and wl.openGaveUp[id] then
+                    wl.log("not opening %s again: the window it opened last time never showed \"%s\" in its title",
+                        tostring(item.app), tostring(item.match))
+                elseif missing then
                     local args = openArgs(item)
-                    if args then plan[#plan + 1] = { item = item, args = args } end
+                    if args then plan[#plan + 1] = { item = item, args = args, id = id } end
                 end
             end
         end
@@ -1450,6 +1473,11 @@ function wl.openMissing(seen, done)
                 end
             end
             if #left == 0 or tries >= 40 then
+                for _, job in ipairs(plan) do
+                    if not job.failed and not job.arrived and job.item.match and job.item.match ~= "" then
+                        wl.openGaveUp[job.id] = true
+                    end
+                end
                 if #left > 0 then
                     wl.log("no window yet for %s", table.concat(left, ", "))
                     hs.alert.show("No window yet: " .. table.concat(left, ", "))

@@ -131,10 +131,19 @@ opening has to be harmless on each of them:
   (`envy (Workspace)`, `fuji (Workspace)`), each with its own `"file"`. A Mac
   opens only the ones whose file it has, and a title match names one Mac's
   window, so the entries never claim each other's windows.
-- A browser profile that is named differently on each Mac: give its entry no
-  title match. It is then opened only when the browser is not running at all,
-  where a match on one Mac's name would open another window on every run on
-  the others.
+- A browser profile that is named differently on each Mac, or sits in a
+  different folder on each: give its entry no title match and open it by its
+  account, `{ "args": ["--profile-email=<the account's address>"] }`. Edge
+  takes it; it is a Chromium switch, not tried in Chrome here. It is then
+  opened only when the browser is not running at all, and no Mac needs the
+  same folder or name for it.
+- An entry with no title match is also "every other window of this app". With
+  one titled entry on desktop 1 (`"match": "Microsoft Edge - Personal"`) and
+  one untitled entry on desktop 3, the personal window goes to desktop 1 and
+  every other Edge window to desktop 3, whatever its profile is called.
+- A title match that fits nothing on a Mac: the entry opens one window, the
+  run reports that no window showed that title, and it is not opened again
+  until the config is reloaded.
 
 ### Telling one window of an app from another
 
