@@ -454,7 +454,7 @@ that end.
 - OpenVPN
 - Wireguard
 - Steam
-- Epic Games
+- Epic Games (if installed)
 - Activity Monitor
 - Xcode Beta (if installed)
 - Device Hub (if installed)
