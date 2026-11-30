@@ -525,11 +525,29 @@ local function entryFor(win)
     return { app = win:application():name(), screen = screen, unit = unit }
 end
 
+-- A window's title, for matching. A Chrome web app's window has no title of its
+-- own; the text Chrome draws in its title bar ("Google Calendar - Week of ... -
+-- Jason (Acme)") is the title of the window's first group. Without it two
+-- windows of one web app, one per browser profile, cannot be told apart.
+function wl.titleOf(win)
+    local title = win:title() or ""
+    if title ~= "" then return title end
+    local ok, found = pcall(function()
+        local ax = hs.axuielement.windowElement(win)
+        for _, c in ipairs(ax and ax:attributeValue("AXChildren") or {}) do
+            local t = c:attributeValue("AXTitle")
+            if type(t) == "string" and t ~= "" then return t end
+        end
+        return nil
+    end)
+    return (ok and found) or ""
+end
+
 -- Does this window satisfy an entry's title match? An entry with no match takes
 -- any window of its app, which is the common case.
 local function titleMatches(item, win)
     if not item.match or item.match == "" then return true end
-    return (win:title() or ""):find(item.match, 1, true) ~= nil
+    return wl.titleOf(win):find(item.match, 1, true) ~= nil
 end
 
 -- Every standard window currently visible on this desktop, in stacking order.
@@ -627,7 +645,7 @@ local function captureHere(doc)
     local shared, per = {}, {}
     for _, win in ipairs(currentWindows()) do
         local e = entryFor(win)
-        e.title = win:title()   -- only so mergeByApp can pair on it; never written out
+        e.title = wl.titleOf(win)   -- only so mergeByApp can pair on it; never written out
         if shared_[e.app] then shared[#shared + 1] = e else per[#per + 1] = e end
     end
     return shared, per
@@ -675,7 +693,7 @@ function wl.snapshotApp(appName, key)
     for _, win in ipairs(currentWindows()) do
         if win:application():name() == appName then
             local e = entryFor(win)
-            e.title = win:title()
+            e.title = wl.titleOf(win)
             live[#live + 1] = e
         end
     end
@@ -812,7 +830,7 @@ function wl.apply(key)
     local unclaimed = {}
     for name, wins in pairs(byApp) do
         if inLayout[name] then
-            for _, w in ipairs(wins) do unclaimed[#unclaimed + 1] = name .. " (" .. (w:title() or ""):sub(-40) .. ")" end
+            for _, w in ipairs(wins) do unclaimed[#unclaimed + 1] = name .. " (" .. wl.titleOf(w):sub(-40) .. ")" end
         end
     end
     wl.log("desktop %s: placed %d; no window here for: %s; left alone: %s", key, placed,
@@ -973,7 +991,7 @@ function wl.targetDesktop(win, doc)
     if want == "all" then return nil end
     if want then return tonumber(want) end
 
-    local title = win:title() or ""
+    local title = wl.titleOf(win)
     local matched, matchedN = {}, 0
     local plain, plainN = {}, 0
     local desktops, desktopN = {}, 0
@@ -1221,7 +1239,7 @@ function wl.dragToDesktop(win, n)
                 drags = drags + 1
                 local ok = dragOnce(win, n, ids, x, y)
                 wl.log("drag %s -> desktop %d at %s (x+%d, on %s): %s (%s)", name, n, g[1],
-                    math.floor(g[2]), what or "?", ok and "ok" or "no move", (win:title() or ""):sub(1, 40))
+                    math.floor(g[2]), what or "?", ok and "ok" or "no move", wl.titleOf(win):sub(1, 40))
                 if ok then return true end
                 wl.gotoIndex(home, ids[home])
                 hs.timer.usleep(800000)
@@ -1349,7 +1367,7 @@ local function noteWindows(seen)
     for _, win in ipairs(currentWindows()) do
         local name = win:application():name()
         seen[name] = seen[name] or {}
-        table.insert(seen[name], win:title() or "")
+        table.insert(seen[name], wl.titleOf(win))
     end
     return seen
 end
@@ -1361,6 +1379,22 @@ local function hasWindow(seen, item)
         end
     end
     return false
+end
+
+local function hasAnyWindow(seen, item)
+    for _, name in ipairs(appNames(item)) do
+        if #(seen[name] or {}) > 0 then return true end
+    end
+    return false
+end
+
+-- Can this entry's "open" start one particular window? Only with arguments or
+-- a file. Naming just the app starts whichever windows the app chooses, so
+-- such an entry is judged by whether its app is running, title match or not.
+local function opensWindow(item)
+    if not (item.match and item.match ~= "") then return false end
+    local how = type(item.open) == "table" and item.open or {}
+    return (type(how.args) == "table" and #how.args > 0) or (type(how.file) == "string" and how.file ~= "")
 end
 
 -- The arguments for /usr/bin/open, or nil when the entry names a file this
@@ -1408,9 +1442,8 @@ function wl.openPlan(seen)
             local id = tostring(item.app) .. "\0" .. tostring(item.match or "")
             if item.open and not did[id] then
                 did[id] = true
-                local matched = item.match and item.match ~= ""
                 local missing
-                if matched then missing = not hasWindow(seen, item) else missing = not isRunning(item) end
+                if opensWindow(item) then missing = not hasWindow(seen, item) else missing = not isRunning(item) end
                 if missing and wl.openGaveUp[id] then
                     wl.log("not opening %s again: the window it opened last time never showed \"%s\" in its title",
                         tostring(item.app), tostring(item.match))
@@ -1460,9 +1493,11 @@ function wl.openMissing(seen, done)
             for _, job in ipairs(plan) do
                 local item = job.item
                 if not job.failed and not job.arrived then
-                    if hasWindow(now, item) then
+                    if opensWindow(item) then
+                        job.arrived = hasWindow(now, item)
+                    elseif hasAnyWindow(now, item) then
                         job.arrived = true
-                    elseif not (item.match and item.match ~= "") and isRunning(item) then
+                    elseif isRunning(item) then
                         job.running = (job.running or 0) + 1
                         if job.running >= 8 then job.arrived = true end
                     end
@@ -1474,7 +1509,7 @@ function wl.openMissing(seen, done)
             end
             if #left == 0 or tries >= 40 then
                 for _, job in ipairs(plan) do
-                    if not job.failed and not job.arrived and job.item.match and job.item.match ~= "" then
+                    if not job.failed and not job.arrived and opensWindow(job.item) then
                         wl.openGaveUp[job.id] = true
                     end
                 end
@@ -2002,7 +2037,7 @@ function wl.state()
     local live = {}
     for _, win in ipairs(currentWindows()) do
         local e = entryFor(win)
-        e.title = win:title()
+        e.title = wl.titleOf(win)
         local sp = hs.spaces.windowSpaces(win) or {}
         e.on = (#sp >= #ids and "all") or (#sp == 1 and pos[sp[1]]) or nil
         live[#live + 1] = e

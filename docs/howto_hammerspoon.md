@@ -114,6 +114,13 @@ and then positions everything. `hs -c 'return hs.inspect(wl.openPlan())'`
 prints what a run would open, judged from the current desktop only, and opens
 nothing.
 
+A Chrome web app's window has no title of its own. The text Chrome draws in
+its title bar, which ends in the profile name, is the title of the window's
+first group, and that is what a match is tested against for such a window. So
+one web app with a window per profile is two entries, one per desktop, each
+matching its profile: `"match": "Jason (Personal)"` on one and
+`"match": "Jason (Acme)"` on the other.
+
 A window is told apart by its title, so a browser profile's entry needs a
 title match that names the profile as the browser shows it. Renaming a profile
 changes its window titles: an entry still matching the old name finds no
