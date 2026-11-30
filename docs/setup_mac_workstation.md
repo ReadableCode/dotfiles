@@ -239,19 +239,41 @@ password from it.
 Bootstrap installed the browsers. Set up every profile now, because the steps
 after this one sign in to things in them.
 
-**Chrome.** Open it, choose **Sign in** with the first account and turn on
-sync, which brings that account's bookmarks and extensions. Sign in to the
-password manager's extension when it appears. For each further account, click
-the profile picture at the top right → **Add** → **Sign in**, and turn on sync
-there too.
+**Chrome**
 
-**Edge**, when a context uses it: the same, through the profile picture →
-**Add profile**.
+1. Open Chrome and sign in with the first account: **Sign in to Chrome**, then
+   **Turn on sync** → **Yes, I'm in**. That account's bookmarks and extensions
+   follow. Sign in to the password manager's extension when it appears.
+2. Name the profile. In that window open `chrome://settings/manageProfile` (the
+   page is titled Customize profile) and type the name in **Name your Chrome
+   profile**.
+3. For each further account: click the profile picture at the top right →
+   **Add Chrome Profile** → **Sign in**, then **Turn on sync** → **Yes, I'm
+   in**. Name the profile the same way from one of its own windows.
+4. A work account that an organization manages shows **Your organization will
+   manage this profile** during sign-in: accept it. Chrome then moves the
+   account into a new profile of its own, so it takes two folder numbers, not
+   one, and its name starts as the account's domain until you change it.
+5. After adding each profile, open `chrome://version` in it and read the end
+   of **Profile Path**. It has to be the folder that profile has on the other
+   machines. A profile in the wrong folder is moved with Chrome closed; the
+   commands are in the note named below.
+6. To use up a folder number when a profile has to land on a higher one, add
+   an empty profile and delete it: profile picture → **Add Chrome Profile** →
+   **Continue without an account**, then profile picture → **Manage Chrome
+   profiles** → the three dots on that profile's card → **Delete**.
+
+**Edge**, when a context uses it
+
+1. Open Edge and sign in with the first account when it asks (**Sign in to
+   sync data**).
+2. For each further account: open `edge://settings/profiles` → **Add
+   profile** → **Sign in to sync data**.
+3. Check each profile's folder at `edge://version`, the same way.
 
 **Name and folder of each profile.** Both have to match the other machines:
 
-- The name (profile picture → the pencil). Saved window layouts find a browser
-  window by its profile name.
+- The name. Saved window layouts find a browser window by its profile name.
 - The folder (`Default`, `Profile 1`, `Profile 2`, ...). Tools open a page in a
   profile by its folder. A browser gives the first profile `Default` and each
   new one the next number, and never reuses the number of a deleted profile.
@@ -259,7 +281,8 @@ there too.
   and `edge://version` show the folder of the profile you are in, under
   Profile Path.
 
-Which account goes in which browser, under which name and folder, is in
+Which account goes in which browser, under which name and folder, and how to
+move a profile that landed in the wrong folder, is in
 `notes/browser_profiles.md` in the personal credentials repo.
 
 **Web apps.** Sync lists a profile's web apps but does not install them on
