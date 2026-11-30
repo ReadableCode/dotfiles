@@ -286,8 +286,8 @@
 
 # --- T3 Code (agent control plane) ---
 
-# settings.json / client-settings.json / keybindings.json are NOT deployed
-# anywhere, by this manifest or by any overlay, and this repo holds no copy of
+# settings.json / client-settings.json / keybindings.json are not linked or
+# copied by this manifest or by any overlay, and this repo holds no copy of
 # them. T3 writes all three on its own (every in-app change, every app update,
 # every client that pushes its shared settings), so a link into a checkout
 # turned the tracked file dirty on every machine and blocked that machine's
@@ -297,8 +297,9 @@
 # A record of one machine's files is kept by method: ingest entries in the
 # personal overlay manifest: on WORKTREE_HOST (fuji) only, each deploy copies
 # fuji's own file into t3code/ in that overlay's credentials repo, committed
-# by hand like the deployment map. Nothing reads it back, and it is in a
-# private repo because settings.json has a field for a provider password.
+# by hand like the deployment map. The record goes back onto fuji only where
+# T3 has never run, or with --seed. It is in a private repo because
+# settings.json has a field for a provider password.
 #
 # The links older deploys made are retired by the keep_copy lines in
 # deploy_removals.yaml: the link goes and the app keeps a regular file. The

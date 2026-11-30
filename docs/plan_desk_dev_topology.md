@@ -121,9 +121,8 @@ Machines that are not candidates, and why:
 
 ## T3 Connect slots
 
-The three slots go to Envy, the work laptop and JasonZephyrus. RyzenWhite and
-the MacBook are clients only. Reasoning in `docs/setup_t3_code.md`, "Slot
-policy".
+Which machines hold a slot, and why, is in `docs/setup_t3_code.md`, "Slot
+policy". The MacBook is a client only.
 
 ## Provisioning a new dev target
 
@@ -137,6 +136,6 @@ policy".
 
 ## Open
 
-- Whether Fuji takes one of the three T3 Connect slots.
+- Whether Fuji takes a T3 Connect slot.
 - How personal dev divides between Fuji and JasonZephyrus.
 - What Envy's display is once Fuji has its monitor inputs.

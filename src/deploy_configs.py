@@ -764,9 +764,10 @@ def deploy_copy_file(repo_path, dest, backup_root=None, repo_root=None):
 # %%
 # Ingested files #
 
-# A method: ingest entry runs the other way: nothing is deployed, and on
-# WORKTREE_HOST the machine's own file is copied into the repo on every deploy,
-# to be committed by hand like the deployment map. It is for a file its app
+# A method: ingest entry runs the other way: on WORKTREE_HOST the machine's
+# own file is copied into the repo on every deploy, to be committed by hand
+# like the deployment map. The saved copy goes onto that machine only where
+# the app has never run, or when --seed asks for it. It is for a file its app
 # rewrites on its own and syncs between its own clients, where a link makes
 # every machine's checkout dirty and a deployed copy fights the app (T3 Code's
 # settings and keybindings are the case that named it). The repo copy is a
@@ -831,9 +832,6 @@ def _ingest_folder_refusal(repo_path):
 
 
 def _classify_ingest_folder(repo_path, system_path):
-    refusal = _ingest_folder_refusal(repo_path)
-    if refusal:
-        return "DIVERGED", refusal
     to_write, to_remove = ingest_folder_changes(repo_path, system_path)
     if not to_write and not to_remove:
         return "OK", "repo copy matches the machine's folder"
@@ -1835,9 +1833,9 @@ def link_points_into(path, root):
 
 def wanted_dests(plan):
     """
-    The destinations some entry of this plan deploys to. An ingest row is left
-    out: it reads its machine path and puts nothing there, so it never keeps a
-    retired link at that path alive.
+    The destinations some entry of this plan links or copies to. An ingest row
+    is left out: its machine path is the app's own file, never a link, so it
+    never keeps a retired link at that path alive.
     """
     return {row["dest"] for row in plan if row["action"] == "apply" and row["dest"] and row["method"] != "ingest"}
 

@@ -180,9 +180,9 @@ end)
 -- is not the name in the entry ("Code" is "Visual Studio Code"), and
 -- { "app": ... } alone opens the app by that name when it is not running: a
 -- Chrome web app is found by the name of its app file, not the one it runs
--- under. An entry with
--- a match is opened when no window on any desktop carries that title; one
--- without is opened only when its app is not running at all.
+-- under. An entry with a match whose "open" has args or a file is opened
+-- when no window on any desktop carries that title. Every other entry is
+-- opened only when its app is not running at all.
 --
 -- Either can exist without the other. "Microsoft Edge": 3 with no rectangle is
 -- "keep Edge on desktop 3, I don't care where"; VS Code has a rectangle on all
@@ -1562,10 +1562,21 @@ function wl.applyAllNow()
         wl.log("gathered %d window(s), now applying", total)
         wl.walk(function(i) wl.apply(tostring(i)) end)
     end
+    local noted = 0
     wl.walkAsync(function(_, next_)
         noteWindows(seen)
+        noted = noted + 1
         wl.gather(function(n) total = total + n; next_() end)
     end, function()
+        -- "No window anywhere" is only known when every desktop was seen. The
+        -- walk sees none when it cannot tell which desktop is in front (a
+        -- full-screen app) and skips one whose switch did not land; opening
+        -- then would start second copies of windows that exist.
+        local _, ids = wl.spaceIndex()
+        if noted < #ids then
+            wl.log("not opening anything: the walk saw %d of %d desktops", noted, #ids)
+            return layOut()
+        end
         wl.openMissing(seen, function(opened)
             if opened == 0 then return layOut() end
             wl.gather(function(n) total = total + n; layOut() end)

@@ -765,6 +765,54 @@ Do this when the internal disk is short on space and an external SSD is
 attached; otherwise keep the defaults.
 
 ```bash
+# create new cache directory
+mkdir -p /Volumes/EnvyExtSSD/HomebrewCache
+# set permissions for current user
+sudo chown -R $(whoami) /Volumes/EnvyExtSSD/HomebrewCache
+```
+
+Persist it in the machine-local zsh config. `~/.zshenv.local` is a symlink
+deployed by `deploy_configs.py`, so edit the repo file, not the link:
+
+```bash
+$EDITOR ~/GitHub/dotfiles/application_configs/bash/zshenv_local.envy
+```
+
+It must be `.zshenv`, not `.zshrc`. `.zshrc` is read by interactive shells
+only, so exports placed there are invisible to every script, launchd job, cron
+entry and agent tool call, and each of those then rebuilds its cache under
+`~`, on the disk the redirect exists to protect. That is exactly the failure
+this avoids: with the exports in `~/.zshrc.local` instead, 4.7 GB of duplicate
+`Homebrew`, `go-build` and `uv` caches quietly grew on the internal disk.
+Check both kinds of shell agree after any change:
+
+```bash
+zsh -c 'echo $HOMEBREW_CACHE'      # non-interactive - the one that regressed
+zsh -lic 'echo $HOMEBREW_CACHE'    # interactive
+```
+
+The exports are unconditional on purpose. If the SSD is not mounted,
+brew/go fail instead of rebuilding the caches on the internal disk the
+redirect exists to protect; the shell prints a warning to stderr saying the
+volume is missing, so a failing `brew install` is easy to explain. Nothing in
+`.zshenv` may print to *stdout*: a stdio MCP server is started through a shell
+and a banner there breaks the JSON-RPC framing.
+
+The uv cache stays on the internal disk, and `UV_CACHE_DIR` must not be set.
+Only caches a tool consumes itself belong on the SSD. uv's cache is different:
+every `uv sync` links each package from the cache into the repo's `.venv`, an
+APFS clone on macOS that shares blocks with the cache, so one copy of pandas
+serves every repo that pins it. A clone cannot cross volumes, so redirecting
+the cache makes uv fall back silently to full copies: 5.5 GB of venvs across
+19 repos on the internal disk against a 480 MB cache on the SSD. Venvs created
+while it is redirected stay copies until re-created; a `uv sync --reinstall`
+in the repo rebuilds them as clones.
+
+A machine with no `zshenv_local.<host>` variant has no `~/.zshenv.local` at all
+(there is no bare default); `.zshenv` skips it and the manifest entry reports
+`SKIP_VARIANT`.
+
+## Claude Setup
 
 ### Moving Claude data directory to external drive
 

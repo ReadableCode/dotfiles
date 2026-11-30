@@ -187,7 +187,8 @@ T3 writes them after an in-app change, after an app update and when a client
 pushes its shared settings. Through a link it writes into the tracked file, and
 on every machine but the one that commits it git then refuses the next pull of
 that file. So each machine's T3 owns its own files, and the repo copy is a
-record of how fuji is set up that nothing reads back. The entries are in
+record of how fuji is set up, put back onto fuji only where the app has
+never run or with `--seed`. The entries are in
 the personal overlay manifest and the record is `t3code/` in
 `personal_credentials`, a private repo, because `settings.json` has a field
 for a provider password and the copy is taken without anyone looking at it

@@ -1638,7 +1638,7 @@ def test_keep_copy_removal_is_done_once_the_path_is_a_file_of_its_own(monkeypatc
 
 
 def test_an_ingest_entry_does_not_keep_a_retired_link_at_its_machine_path(monkeypatch, fake_home, tmp_path):
-    """An ingest row reads its dest and deploys nothing there, so the removal of the old link still applies."""
+    """An ingest row is not a link at its dest, so the removal of the old link there still applies."""
     _removals(monkeypatch, [{"name": "settings_link", "dest": {"darwin": "~/.app/settings.json"}, "keep_copy": True}])
     dest = os.path.join(str(fake_home), ".app", "settings.json")
     os.makedirs(os.path.dirname(dest))
@@ -1649,11 +1649,12 @@ def test_an_ingest_entry_does_not_keep_a_retired_link_at_its_machine_path(monkey
         "method": "ingest",
         "dest": {"darwin": "~/.app/settings.json"},
     }
-    candidates = deploy_configs.build_prune_candidates([entry], "darwin", "ENVY", repo_root=str(tmp_path))
+    host = deploy_configs.WORKTREE_HOST.upper()
+    candidates = deploy_configs.build_prune_candidates([entry], "darwin", host, repo_root=str(tmp_path))
     assert [row[0] for row in candidates] == [dest]
     # a link entry at the same path still wins over the removal
     linked = {**entry, "method": "symlink"}
-    assert deploy_configs.build_prune_candidates([linked], "darwin", "ENVY", repo_root=str(tmp_path)) == []
+    assert deploy_configs.build_prune_candidates([linked], "darwin", host, repo_root=str(tmp_path)) == []
 
 
 def test_load_removals_rejects_bad_keep_copy(tmp_path, monkeypatch):
@@ -2592,5 +2593,7 @@ def test_seed_and_record_refuse_a_name_that_is_not_an_ingest_entry_here(tmp_path
     machine = write_file(str(tmp_path / "machine" / "app" / "settings.json"), "{}")
     plan = _ingest_plan(tmp_path, {"settings": ("repo/settings.json", machine)})
     assert deploy_configs.run_deploy(plan, seed=["nosuch"]) == 2
+    assert "nosuch" in capsys.readouterr().out
+    assert deploy_configs.run_deploy(plan, record=["nosuch"]) == 2
     assert "nosuch" in capsys.readouterr().out
     assert not (tmp_path / "repo" / "settings.json").exists()

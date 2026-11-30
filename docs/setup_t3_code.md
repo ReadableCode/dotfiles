@@ -170,7 +170,9 @@ it's also in the Fedora package line in
 
 ### Settings
 
-Nothing is deployed into `~/.t3/userdata/` ([Settings](#settings)). A new
+No link or copy is deployed into `~/.t3/userdata/` ([Settings](#settings));
+on the Mac that keeps the record, the deploy puts the recorded files there
+before T3 first runs. Any other new
 server starts from T3's defaults and a signed-in client pushes the five shared
 settings to it on its own. To start a personal machine from the recorded
 provider setup instead, stop the service, copy `settings.json` from the record
@@ -345,7 +347,8 @@ sections below; this is the order that matters.
    window after ~10s, it is hung: kill it, clear the quarantine attr and the
    `Singleton*` files, and if `open -a` still hangs, exec the binary in
    `Contents/MacOS/` directly (all commands in the quirks section).
-3. **Settings**: nothing is deployed ([Settings](#settings)). To start from
+3. **Settings**: on the Mac that keeps the record they are already in place
+   ([Settings](#settings)). On any other machine, to start from
    the recorded setup, quit the app and copy `settings.json`,
    `client-settings.json` and `keybindings.json` from
    `personal_credentials/t3code/` into `~/.t3/userdata/`, then relaunch. The
@@ -752,7 +755,7 @@ running version) and wait for the 4 registered connections in
 ## Settings
 
 `settings.json`, `client-settings.json` and `keybindings.json` in
-`~/.t3/userdata/` are **not deployed**, by this repo or by any context. Each
+`~/.t3/userdata/` are **not linked**, by this repo or by any context. Each
 machine's T3 owns its own three files. T3 writes them itself, after an in-app
 change, after an app update and when a client pushes its shared settings, and
 while they were links into a checkout those writes went through the link: the
@@ -764,7 +767,8 @@ A record of fuji's files is kept in `personal_credentials/t3code/`. Three
 `t3code_client_settings`, `t3code_keybindings`) run on fuji alone: every
 deploy there writes fuji's file over the record when the two differ, in
 canonical JSON, and leaves that checkout dirty to be committed by hand like
-the deployment map. Nothing reads the record back. It is in the private
+the deployment map. The record goes back onto fuji only where T3 has never
+run, or with `--seed`. It is in the private
 credentials repo because `settings.json` has a field for a provider password.
 `t3code/README.md` there says the same beside the files, and
 [repo_deploy_configs.md](repo_deploy_configs.md) describes the method.
