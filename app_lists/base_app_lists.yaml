@@ -57,7 +57,7 @@ brew:
   - python
   - ripgrep
   - speedtest-cli
-  - tldr
+  - tlrc  # the official tldr client; installs the `tldr` command
   - tmux
   - tree
   - uv

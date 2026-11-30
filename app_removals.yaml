@@ -242,3 +242,15 @@
 - name: virtualbox_winget
   manager: winget
   package: Oracle.VirtualBox
+
+# --- tldr, the C client ---
+#
+# Homebrew has no `tldr` formula. `tlrc`, the official client, is in the brew
+# list in its place and installs the same `tldr` command, so a Mac that still
+# has the old keg has to drop it before `tlrc` can link.
+
+- name: tldr_brew
+  manager: brew
+  package: tldr
+  note: >-
+    Replaced in the brew list by `tlrc`, which provides the `tldr` command.

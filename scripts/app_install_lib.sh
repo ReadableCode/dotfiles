@@ -95,19 +95,26 @@ install_planned() {
         echo "DRY_RUN set — not installing."
         return 0
     fi
-    if install_apps "${planned[@]}"; then
-        report_apps "app.installed" "$label" "${planned[@]}"
+    install_batch "$label" "${planned[@]}"
+}
+
+# Install the named apps in one call, and when that fails install them one at
+# a time: one bad name fails a whole batch (brew installs nothing at all when a
+# single name is unknown to it), so the others still go in and only the ones
+# that really failed are reported. Every path that installs goes through here.
+install_batch() {
+    local label="$1" app failed=0
+    shift
+    if install_apps "$@"; then
+        report_apps "app.installed" "$label" "$@"
         return 0
     fi
-    if [ "${#planned[@]}" -eq 1 ]; then
-        report_apps "app.install-failed" "$label" "${planned[@]}"
+    if [ "$#" -eq 1 ]; then
+        report_apps "app.install-failed" "$label" "$@"
         return 1
     fi
-    # One bad name fails a whole batch, so the others go one at a time and the
-    # page names only the ones that really failed.
     echo "The batch failed; installing the $label apps one at a time."
-    local failed=0
-    for app in "${planned[@]}"; do
+    for app in "$@"; do
         if install_apps "$app"; then
             report_apps "app.installed" "$label" "$app"
         else
@@ -323,7 +330,7 @@ install_from_list() {
         return 0
     fi
 
-    install_apps "${chosen[@]}"
+    install_batch "$label" "${chosen[@]}"
     local status=$?
     [ "${#ignored_here[@]}" -eq 0 ] || ignored_note "${ignored_here[@]}"
     return "$status"

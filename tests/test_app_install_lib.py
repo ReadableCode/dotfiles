@@ -71,6 +71,14 @@ def test_a_failed_batch_retries_each_package_and_fails_only_for_the_bad_one(tmp_
     assert calls == ["install fzf nosuch ripgrep", "install fzf", "install nosuch", "install ripgrep"]
 
 
+def test_a_run_with_no_phase_retries_a_failed_batch_the_same_way(tmp_path):
+    # bootstrap and a hand run install straight away, with no ask and install phases
+    listed = ["fzf", "nosuch", "ripgrep"]
+    done, calls, _ = run(tmp_path, "", listed=listed, available=" ".join(listed), bad="nosuch")
+    assert done.returncode == 1
+    assert calls == ["install fzf nosuch ripgrep", "install fzf", "install nosuch", "install ripgrep"]
+
+
 def test_a_good_batch_installs_in_one_call(tmp_path):
     done, calls, _ = run(tmp_path, "install", planned=["fzf", "ripgrep"])
     assert done.returncode == 0
