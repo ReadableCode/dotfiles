@@ -221,7 +221,11 @@ What it does, in order:
    Mac's key on the machines that host them, which is step 6.
 5. Clones every repo those credentials repos list for this Mac.
 6. Syncs each repo's Python environment.
-7. Deploys the configs: every link the manifests give this Mac.
+7. Deploys the configs: every link the manifests give this Mac. A few entries
+   are root-owned system files, and the deploy asks for the sudo password
+   once to place them. On a desk Mac those are the daemon that keeps it from
+   ever sleeping and the one that keeps it unlocked after a Screen Sharing
+   disconnect.
 8. Reports which apps of the `brew` and `cask` lists are already installed,
    including what this Mac's contexts add, and asks before installing the
    rest. `--skip-apps` leaves this part out.
@@ -882,6 +886,20 @@ shim here; a reinstall on that device arrives as a sync install, which Chrome
 marks as not installed on this Mac and gives no shim. Fix: chrome://apps in
 that profile, right-click the app, Install; the shim returns at the same path.
 Nothing in the app lists or `app_removals.yaml` removes shims.
+
+## Never sleep
+
+A desk Mac never sleeps and never turns its display off. macOS keeps those
+settings in a preferences file named after the machine's hardware id and
+rewrites it itself, so no copy of the file is deployed. A `method: system`
+manifest entry places a LaunchDaemon instead, which runs
+`pmset -a sleep 0 displaysleep 0` at load and at every boot. The entry is
+scoped by its `hosts` list to the desk Macs; a portable Mac stays off it.
+After a deploy, both of these read 0:
+
+```bash
+pmset -g | grep -E ' sleep|displaysleep'
+```
 
 ## Stay unlocked after a Screen Sharing disconnect
 
