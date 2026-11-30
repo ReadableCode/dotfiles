@@ -2461,6 +2461,7 @@ def test_run_deploy_routes_ingest_rows_and_status_names_the_drift(tmp_path, caps
     plan = deploy_configs.build_plan(
         [_ingest_entry(machine)], "darwin", deploy_configs.WORKTREE_HOST.upper(), repo_root=str(tmp_path)
     )
+    deploy_configs.mark_ingest_matched(plan[0]["marker"])  # this machine's copy has matched the saved one before
     assert deploy_configs.run_status(plan, "darwin") == 1
     assert "write the machine's file over the repo copy" in capsys.readouterr().out
     deploy_configs.run_deploy(plan)
@@ -2469,3 +2470,127 @@ def test_run_deploy_routes_ingest_rows_and_status_names_the_drift(tmp_path, caps
     assert open(machine).read() == '{"a":1}'
     assert deploy_configs.classify_row(plan[0])[0] == "OK"
     assert deploy_configs.run_status(plan, "darwin") == 0
+
+
+def _ingest_plan(tmp_path, entries):
+    """Plan rows for ingest entries given as {name: (repo path, machine path)}, on the worktree host."""
+    manifest = [
+        {"name": name, "repo": repo, "dest": {"darwin": machine}, "method": "ingest"}
+        for name, (repo, machine) in entries.items()
+    ]
+    return deploy_configs.build_plan(manifest, "darwin", deploy_configs.WORKTREE_HOST.upper(), repo_root=str(tmp_path))
+
+
+def _statuses(plan):
+    return [deploy_configs.classify_row(row)[0] for row in plan]
+
+
+def test_a_machine_the_app_never_ran_on_gets_the_saved_copies(tmp_path, capsys):
+    # two files of one app folder and a folder of another app; neither app has run here
+    write_file(str(tmp_path / "repo" / "settings.json"), '{\n  "a": 1\n}\n')
+    write_file(str(tmp_path / "repo" / "keys.json"), "[]\n")
+    write_file(str(tmp_path / "repo" / "Profiles" / "page" / "manifest.json"), "{}\n")
+    app = tmp_path / "machine" / "app"
+    deck = tmp_path / "machine" / "deck" / "Profiles"
+    plan = _ingest_plan(
+        tmp_path,
+        {
+            "settings": ("repo/settings.json", str(app / "settings.json")),
+            "keys": ("repo/keys.json", str(app / "keys.json")),
+            "profiles": ("repo/Profiles", str(deck)),
+        },
+    )
+    assert _statuses(plan) == ["NOT_DEPLOYED"] * 3
+    assert deploy_configs.run_status(plan, "darwin") == 1
+    assert "put the saved copy on this machine" in capsys.readouterr().out
+    deploy_configs.run_deploy(plan)
+    # the second file is seeded too, though seeding the first created the app's folder
+    assert "3 changed" in capsys.readouterr().out
+    assert (app / "settings.json").read_text() == '{\n  "a": 1\n}\n' and (app / "keys.json").read_text() == "[]\n"
+    assert (deck / "page" / "manifest.json").read_text() == "{}\n"
+    assert _statuses(plan) == ["OK"] * 3
+    # from here the app's own changes are recorded
+    (app / "settings.json").write_text('{"a":2}')
+    assert _statuses(plan)[0] == "DIVERGED"
+    deploy_configs.run_deploy(plan)
+    assert (tmp_path / "repo" / "settings.json").read_text() == '{\n  "a": 2\n}\n'
+
+
+def test_a_copy_that_never_matched_the_saved_one_is_left_alone(tmp_path, capsys):
+    saved = write_file(str(tmp_path / "repo" / "settings.json"), '{\n  "saved": true\n}\n')
+    machine = write_file(str(tmp_path / "machine" / "app" / "settings.json"), '{"default":true}')
+    plan = _ingest_plan(tmp_path, {"settings": ("repo/settings.json", machine)})
+    assert _statuses(plan) == ["UNSEEDED"]
+    assert deploy_configs.run_status(plan, "darwin") == 1
+    assert "--seed settings" in capsys.readouterr().out
+    deploy_configs.run_deploy(plan)
+    out = capsys.readouterr().out
+    assert "1 skipped" in out and "--record settings" in out
+    assert open(saved).read() == '{\n  "saved": true\n}\n' and open(machine).read() == '{"default":true}'
+
+
+def test_record_saves_the_machines_copy_over_the_saved_one(tmp_path, capsys):
+    saved = write_file(str(tmp_path / "repo" / "settings.json"), '{\n  "saved": true\n}\n')
+    machine = write_file(str(tmp_path / "machine" / "app" / "settings.json"), '{"mine":true}')
+    plan = _ingest_plan(tmp_path, {"settings": ("repo/settings.json", machine)})
+    deploy_configs.run_deploy(plan, record=["settings"])
+    assert open(saved).read() == '{\n  "mine": true\n}\n' and open(machine).read() == '{"mine":true}'
+    assert _statuses(plan) == ["OK"]
+    # and it is an ordinary recorded file from then on
+    write_file(machine, '{"mine":false}')
+    assert _statuses(plan) == ["DIVERGED"]
+
+
+def test_seed_puts_the_saved_copy_on_the_machine_and_backs_up_what_was_there(tmp_path, capsys, monkeypatch):
+    backups = tmp_path / "backups"
+    monkeypatch.setattr(deploy_configs, "BACKUP_ROOT", str(backups))
+    write_file(str(tmp_path / "repo" / "Profiles" / "mine" / "manifest.json"), '{\n  "saved": true\n}\n')
+    machine = tmp_path / "machine" / "deck" / "Profiles"
+    write_file(str(machine / "default" / "manifest.json"), '{"default": true}')
+    plan = _ingest_plan(tmp_path, {"profiles": ("repo/Profiles", str(machine))})
+    assert _statuses(plan) == ["UNSEEDED"]
+    deploy_configs.run_deploy(plan, seed=["profiles"])
+    assert sorted(os.listdir(str(machine))) == ["mine"]
+    assert _statuses(plan) == ["OK"]
+    kept = [os.path.join(root, name) for root, _, names in os.walk(str(backups)) for name in names]
+    assert len(kept) == 1 and open(kept[0]).read() == '{"default": true}'
+
+
+def test_a_file_the_app_has_not_written_yet_is_not_put_there_behind_its_back(tmp_path, capsys):
+    # the app has run (its folder exists) but has not saved this file; it may hold defaults in memory
+    write_file(str(tmp_path / "repo" / "settings.json"), "{}\n")
+    app = tmp_path / "machine" / "app"
+    app.mkdir(parents=True)
+    plan = _ingest_plan(tmp_path, {"settings": ("repo/settings.json", str(app / "settings.json"))})
+    assert _statuses(plan) == ["UNSEEDED"]
+    deploy_configs.run_deploy(plan)
+    assert not (app / "settings.json").exists()
+
+
+def test_copies_that_match_are_noted_so_a_later_change_is_recorded(tmp_path, capsys):
+    write_file(str(tmp_path / "repo" / "settings.json"), '{\n  "a": 1\n}\n')
+    machine = write_file(str(tmp_path / "machine" / "app" / "settings.json"), '{"a":1}')
+    plan = _ingest_plan(tmp_path, {"settings": ("repo/settings.json", machine)})
+    assert _statuses(plan) == ["OK"] and not os.path.exists(plan[0]["marker"])
+    deploy_configs.run_deploy(plan)
+    assert os.path.exists(plan[0]["marker"])
+    write_file(machine, '{"a":2}')
+    assert _statuses(plan) == ["DIVERGED"]
+
+
+def test_a_first_record_needs_no_seed(tmp_path, capsys):
+    # nothing saved yet: the machine's copy is the record
+    machine = write_file(str(tmp_path / "machine" / "app" / "settings.json"), '{"a":1}')
+    plan = _ingest_plan(tmp_path, {"settings": ("repo/settings.json", machine)})
+    assert _statuses(plan) == ["DIVERGED"]
+    deploy_configs.run_deploy(plan)
+    assert (tmp_path / "repo" / "settings.json").read_text() == '{\n  "a": 1\n}\n'
+    assert _statuses(plan) == ["OK"]
+
+
+def test_seed_and_record_refuse_a_name_that_is_not_an_ingest_entry_here(tmp_path, capsys):
+    machine = write_file(str(tmp_path / "machine" / "app" / "settings.json"), "{}")
+    plan = _ingest_plan(tmp_path, {"settings": ("repo/settings.json", machine)})
+    assert deploy_configs.run_deploy(plan, seed=["nosuch"]) == 2
+    assert "nosuch" in capsys.readouterr().out
+    assert not (tmp_path / "repo" / "settings.json").exists()

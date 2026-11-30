@@ -57,12 +57,14 @@ is the one-paragraph orientation so an agent knows which file to open.
   (`/etc/nut/*.conf` on the UPS pis), placed through `sudo -n`, checked by
   content hash and owner/mode, with a `reload:` command run after a change;
   a `method: copy` entry is a user-owned copy; a `method: ingest` entry
-  deploys nothing and, on fuji only, copies the machine's own file or folder
-  into the repo to be committed by hand (T3 Code's settings and keybindings
-  and the Stream Deck profiles, which their apps rewrite themselves: the
-  personal overlay keeps those records in `personal_credentials/t3code/` and
-  `personal_credentials/streamdeck/` and this repo holds no copy); everything
-  else is a link. A removals line with `keep_copy: true` replaces a retired
+  acts on fuji only: it copies the machine's own file or folder into the repo
+  to be committed by hand, puts the saved copy on a machine the app has never
+  run on, and touches neither when they differ and have never matched there
+  (`UNSEEDED`, settled with `--seed` or `--record`). It is for T3 Code's
+  settings and keybindings and the Stream Deck profiles, which their apps
+  rewrite themselves: the personal overlay keeps those records in
+  `personal_credentials/t3code/` and `personal_credentials/streamdeck/` and
+  this repo holds no copy; everything else is a link. A removals line with `keep_copy: true` replaces a retired
   link with a regular file of the same content instead of deleting the path,
   taking the content from git history when the link's target is already gone.
   Manifest `hosts:` names must exist in the union

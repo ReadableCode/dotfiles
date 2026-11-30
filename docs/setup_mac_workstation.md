@@ -372,16 +372,17 @@ Double-click the file and choose Add Shortcut. Keep the name exactly
 
 ### 16. T3 Code and Claude
 
-Open T3 Code once so it creates `~/.t3/userdata/`, quit it, copy the recorded
+On the Mac that keeps the T3 settings record, the saved settings are already
+in `~/.t3/userdata/`: bootstrap's deploy put them there before it installed
+T3. Open T3 and they are in effect.
+
+On any other Mac T3 starts from its defaults. To start from the saved setup
+there, open T3 once so it creates `~/.t3/userdata/`, quit it, copy the saved
 settings in, and open it again:
 
 ```bash
 cp ~/GitHub/personal_credentials/t3code/{settings,client-settings,keybindings}.json ~/.t3/userdata/
 ```
-
-On the Mac that keeps the T3 settings record, do this before the next
-`gitpullall`: a deploy that runs while T3 still holds its defaults writes those
-defaults over the record.
 
 Leave telemetry on in the Claude settings: `DISABLE_TELEMETRY=1` silently
 disables `/remote-control`, which is how the mobile app reaches a session.
@@ -389,13 +390,22 @@ disables `/remote-control`, which is how the mobile app reaches a session.
 Signing in, providers and GitHub:
 [setup_t3_code.md](./setup_t3_code.md), "New-Mac setup checklist".
 
+If `gitpullall --check` lists a saved copy as `UNSEEDED`, the app ran on this
+Mac before its saved copy was there, so the deploy touches neither. Quit the
+app and put the saved copy in place, naming the entry the check printed:
+
+```bash
+cd ~/GitHub/dotfiles && uv run python src/deploy_configs.py --seed <name>
+```
+
 ### 17. System settings
 
-**Displays**: More Space.
+**Displays**: the size one step short of More Space, the second option from
+that end.
 
 **Desktop & Dock**:
 
-- Automatically hide and show the Dock: on.
+- Automatically hide and show the Dock: off.
 - Minimize windows into application icon: on.
 - Prefer tabs when opening documents: Always (optional).
 - Show suggested and recent apps in Dock: off.
@@ -512,23 +522,11 @@ Preferences to open it from the keyboard.
 
 ### 20. Stream Deck
 
-When the deck is plugged into this Mac. The app's profiles are not deployed,
-because the app rewrites them on every key edit; a record of them is kept in
-the personal credentials repo. Bootstrap's install starts the app, so it
-already has a default profile of its own. Quit it from its menu bar icon, then
-swap the recorded profiles in and open it again:
-
-```bash
-cd ~/Library/Application\ Support/com.elgato.StreamDeck
-mv ProfilesV3 ProfilesV3.default
-cp -R ~/GitHub/personal_credentials/streamdeck/ProfilesV3 .
-open -a "Elgato Stream Deck"
-```
-
-Do this before the next `gitpullall` on the Mac that keeps the record: a
-deploy that runs while the app holds only its default profile writes that
-profile over the record. The keys that move windows call Hammerspoon's local
-server, so they work once Hammerspoon is running on the same Mac.
+When the deck is plugged into this Mac. On the Mac that keeps the record of
+the deck's profiles, they are already in place: bootstrap's deploy put them
+there before it installed the app. Plug the deck in and the keys are there.
+The keys that move windows call Hammerspoon's local server, so they work once
+Hammerspoon is running on the same Mac.
 
 ### 21. Remote access
 

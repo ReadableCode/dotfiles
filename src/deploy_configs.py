@@ -55,6 +55,10 @@ system = platform.system()
 REPO_ROOT = parent_dir
 MANIFEST_PATH = os.path.join(REPO_ROOT, "deploy_manifest.yaml")
 BACKUP_ROOT = os.path.join(REPO_ROOT, "data", "config_backups")
+# One empty file per ingest entry whose copy on this machine has matched the
+# saved one at least once (see "Ingested files"). Machine-local, under the
+# gitignored data/.
+INGEST_MATCHED_DIR = os.path.join("data", "ingest_matched")
 
 
 PLATFORM_KEYS = {"Darwin": "darwin", "Linux": "linux", "Windows": "windows"}
@@ -97,6 +101,7 @@ STATUS_COLORS = {
     "STALE_LINK": "yellow",
     "REPO_MISSING": "red",
     "DIVERGED": "red",
+    "UNSEEDED": "red",
     "WRONG_MODE": "yellow",
     "NEEDS_SUDO": "red",
     "NONE": "dim",
@@ -861,42 +866,121 @@ def _ingest_machine_folder(repo_path, system_path):
     return "ingested"
 
 
-def classify_ingest_entry(repo_path, system_path):
-    """Whether the repo copy holds what the machine's file holds. Returns (status, detail) like classify_entry."""
-    if not os.path.exists(system_path):
-        return "OK", "the machine has no such file; nothing to ingest"
-    if os.path.isdir(system_path):
-        return _classify_ingest_folder(repo_path, system_path)
-    if is_deployed(repo_path, system_path):
-        return "OK", "the machine's file is still a link to the repo file"
-    if os.path.isfile(repo_path):
-        with open(repo_path, "rb") as file_handle:
-            if file_handle.read() == ingested_content(system_path):
-                return "OK", "repo copy matches the machine's file"
-    return "DIVERGED", "repo copy differs from the machine's file"
-
-
-def ingest_machine_file(repo_path, system_path):
+def classify_ingest_entry(repo_path, system_path, marker=None):
     """
-    Write the machine's file over the repo copy, leaving the machine's file
-    alone; a folder is mirrored file by file. The worktree turns dirty for the
-    user to review and commit; deploy never commits. Idempotent: a matching
-    repo copy is a no-op.
+    How the machine's copy and the saved one stand. Returns (status, detail) like classify_entry.
+
+    With a marker path the entry is guarded, which is how every manifest entry
+    runs: OK, DIVERGED (the machine's copy is recorded), NOT_DEPLOYED (the saved
+    copy is put on a machine the app has never run on) or UNSEEDED (both exist,
+    differ and have never matched here, so neither is touched). Without one the
+    saved copy simply follows the machine.
+    """
+    matched_before = marker is not None and os.path.exists(marker)
+    unguarded = marker is None or matched_before or not os.path.exists(repo_path)
+    if not os.path.exists(system_path):
+        if unguarded:
+            return "OK", "the machine has no such file; nothing to ingest"
+        if not os.path.isdir(os.path.dirname(system_path)):
+            return "NOT_DEPLOYED", "this machine has no copy and the app has never run here"
+        return "UNSEEDED", "the app has run here without the saved copy and has not written this one yet"
+    if os.path.isdir(system_path):
+        if _ingest_folder_refusal(repo_path):
+            return "DIVERGED", _ingest_folder_refusal(repo_path)
+        status, detail = _classify_ingest_folder(repo_path, system_path)
+    elif is_deployed(repo_path, system_path):
+        return "OK", "the machine's file is still a link to the repo file"
+    else:
+        status, detail = "DIVERGED", "repo copy differs from the machine's file"
+        if os.path.isfile(repo_path):
+            with open(repo_path, "rb") as file_handle:
+                if file_handle.read() == ingested_content(system_path):
+                    status, detail = "OK", "repo copy matches the machine's file"
+    if status == "DIVERGED" and not unguarded:
+        return "UNSEEDED", "this machine's copy has never matched the saved one"
+    return status, detail
+
+
+def mark_ingest_matched(marker):
+    """Note that this machine's copy of an ingest entry has matched the saved one."""
+    if marker:
+        os.makedirs(os.path.dirname(marker), exist_ok=True)
+        with open(marker, "a", encoding="utf-8"):
+            pass
+
+
+def seed_machine_copy(repo_path, system_path, marker=None):
+    """
+    Put the saved copy on the machine, file or folder. A copy the machine
+    already has is backed up to data/config_backups first.
+    """
+    if os.path.lexists(system_path):
+        backup_path = backup_system_file(system_path, repo_path)
+        print(f"  backed up {system_path}\n         -> {backup_path}")
+        if os.path.isdir(system_path) and not os.path.islink(system_path):
+            shutil.rmtree(system_path)
+        else:
+            os.remove(system_path)
+    os.makedirs(os.path.dirname(system_path), exist_ok=True)
+    if os.path.isdir(repo_path):
+        shutil.copytree(repo_path, system_path)
+    else:
+        shutil.copyfile(repo_path, system_path)
+    mark_ingest_matched(marker)
+    print(f"  seeded {system_path}\n         <- {repo_path}")
+    return "seeded"
+
+
+def ingest_machine_file(repo_path, system_path, marker=None, decided=None, force=None, name=None):
+    """
+    Bring one ingest entry into line. A machine copy that differs is written
+    over the repo copy (a folder is mirrored file by file), leaving the
+    machine's copy alone; the worktree turns dirty for the user to review and
+    commit, and deploy never commits. A machine the app has never run on gets
+    the saved copy instead. Idempotent: matching copies are a no-op.
+
+    decided is the status worked out before any entry was touched, so seeding
+    one file of an app's folder does not make its sibling look like the app had
+    already run. force is "seed" or "record", the two ways out of UNSEEDED.
     """
     repo_path = os.path.abspath(os.path.expanduser(repo_path))
     system_path = os.path.abspath(os.path.expanduser(system_path))
-    status, detail = classify_ingest_entry(repo_path, system_path)
+    status = decided or classify_ingest_entry(repo_path, system_path, marker)[0]
+    if force == "seed":
+        if not os.path.exists(repo_path):
+            print("  skipped: there is no saved copy to put on this machine")
+            return "skipped"
+        return seed_machine_copy(repo_path, system_path, marker)
+    if force == "record":
+        if not os.path.exists(system_path):
+            print("  skipped: this machine has no copy to record")
+            return "skipped"
+        status = classify_ingest_entry(repo_path, system_path)[0]
     if status == "OK":
-        print(f"  nothing to ingest: {detail}")
+        if os.path.exists(system_path) and os.path.exists(repo_path):
+            mark_ingest_matched(marker)
+        print("  nothing to ingest: the saved copy already matches")
         return "noop"
+    if status == "NOT_DEPLOYED":
+        return seed_machine_copy(repo_path, system_path, marker)
+    if status == "UNSEEDED":
+        label = name or "<entry>"
+        print("  left alone: this machine's copy has never matched the saved one.")
+        print(f"  Quit the app, then run deploy with --seed {label} to put the saved copy here,")
+        print(f"  or with --record {label} to save this machine's copy over the saved one.")
+        return "skipped"
     if os.path.isdir(system_path):
-        return _ingest_machine_folder(repo_path, system_path)
-    os.makedirs(os.path.dirname(repo_path), exist_ok=True)
-    with open(repo_path, "wb") as file_handle:
-        file_handle.write(ingested_content(system_path))
-    print(f"  ingested {system_path}\n         -> {repo_path}")
-    print("  the worktree is now dirty: git diff to review, then commit")
-    return "ingested"
+        result = _ingest_machine_folder(repo_path, system_path)
+    else:
+        os.makedirs(os.path.dirname(repo_path), exist_ok=True)
+        with open(repo_path, "wb") as file_handle:
+            file_handle.write(ingested_content(system_path))
+        print(f"  ingested {system_path}\n         -> {repo_path}")
+        print("  the worktree is now dirty: git diff to review, then commit")
+        result = "ingested"
+    if result == "ingested":
+        mark_ingest_matched(marker)
+    return result
 
 
 # %%
@@ -1419,6 +1503,8 @@ def build_plan(entries, platform_key, hostname, repo_root=None, assume_requires=
             # adopt only ever happens on WORKTREE_HOST; elsewhere the entry
             # deploys as replace and status says where adoption lives.
             "on_drift": entry.get("on_drift", "replace") if adopts_here(hostname) else "replace",
+            # where an ingest entry notes that this machine's copy has matched the saved one
+            "marker": os.path.join(repo_root, INGEST_MATCHED_DIR, entry["name"]),
             "adopt_elsewhere": entry.get("on_drift", "replace") == "adopt" and not adopts_here(hostname),
             # relink entries: an app caches this file, so a pull that changes it
             # needs the link re-created for the app to notice (see link_is_stale)
@@ -1513,7 +1599,7 @@ def classify_row(row):
     if row["method"] == "copy":
         return classify_copy_entry(row["repo"], row["dest"])
     if row["method"] == "ingest":
-        return classify_ingest_entry(row["repo"], row["dest"])
+        return classify_ingest_entry(row["repo"], row["dest"], row.get("marker"))
     return classify_entry(row["repo"], row["dest"], row.get("refresh", "none"))
 
 
@@ -1542,6 +1628,9 @@ def planned_action(status, on_drift="replace", method="symlink"):
             "OK": "no action needed",
             "DIVERGED": "deploy would write the machine's file over the repo copy and leave the worktree dirty "
             "(git diff to review, then commit); the machine's file is not touched",
+            "NOT_DEPLOYED": "deploy would put the saved copy on this machine, before the app first runs",
+            "UNSEEDED": "deploy leaves both alone. Quit the app, then run deploy with --seed <name> to put the "
+            "saved copy here, or with --record <name> to save this machine's copy over the saved one",
         }.get(status, "unknown")
     if status == "NOT_A_LINK" and on_drift == "adopt":
         return (
@@ -1565,7 +1654,8 @@ def print_unhealthy_row(status, row, detail, name_width):
     """One needs-attention entry: status line, detail, what deploy would do, and where adoption lives."""
     print("  " + status_line(status, row["name"], row["dest"], name_width))
     print(paint(f"      {detail}", "dim"))
-    print(paint(f"      -> {planned_action(status, row.get('on_drift', 'replace'), row['method'])}", "dim"))
+    action = planned_action(status, row.get("on_drift", "replace"), row["method"]).replace("<name>", row["name"])
+    print(paint(f"      -> {action}", "dim"))
     if status == "NOT_A_LINK" and row.get("adopt_elsewhere"):
         print(
             paint(
@@ -1635,7 +1725,7 @@ def run_status(plan, platform_key, prune_candidates=None, problems_only=False):
     return 1 if (unhealthy or orphans) else 0
 
 
-def run_deploy(plan):
+def run_deploy(plan, seed=(), record=()):
     """
     Deploy every applicable manifest entry; correct deployments are no-ops.
 
@@ -1648,9 +1738,23 @@ def run_deploy(plan):
     """
     info = [row for row in plan if row["action"] != "apply"]
     apply_rows = [row for row in plan if row["action"] == "apply"]
-    healthy = [row for row in apply_rows if classify_row(row)[0] == "OK"]
+    ingest_names = {row["name"] for row in apply_rows if row["method"] == "ingest"}
+    unknown = sorted((set(seed) | set(record)) - ingest_names)
+    if unknown:
+        print(
+            paint(f"--seed and --record take an ingest entry that applies here; not one: {', '.join(unknown)}", "red")
+        )
+        return 2
+    forced = {name: "seed" for name in seed}
+    forced.update({name: "record" for name in record})
+    # every status is worked out before anything is touched
+    decided = {id(row): classify_row(row)[0] for row in apply_rows}
+    healthy = [row for row in apply_rows if decided[id(row)] == "OK" and row["name"] not in forced]
     work = [row for row in apply_rows if row not in healthy]
     counts = {"changed": 0, "noop": len(healthy), "skipped": 0}
+    for row in healthy:
+        if row["method"] == "ingest" and os.path.exists(row["dest"]) and os.path.exists(row["repo"]):
+            mark_ingest_matched(row.get("marker"))
 
     if work:
         print_section("Changes", len(work), "cyan")
@@ -1663,7 +1767,14 @@ def run_deploy(plan):
             elif row["method"] == "copy":
                 result = deploy_copy_file(row["repo"], row["dest"])
             elif row["method"] == "ingest":
-                result = ingest_machine_file(row["repo"], row["dest"])
+                result = ingest_machine_file(
+                    row["repo"],
+                    row["dest"],
+                    marker=row.get("marker"),
+                    decided=decided[id(row)],
+                    force=forced.get(row["name"]),
+                    name=row["name"],
+                )
             else:
                 result = deploy_config(
                     row["repo"],
@@ -2235,6 +2346,21 @@ def parse_args(argv=None):
         action="store_true",
         help="deploy only: skip removing the dead paths the removals files list",
     )
+    parser.add_argument(
+        "--seed",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="deploy only: put the saved copy of this ingest entry on this machine, backing up the copy "
+        "it has (quit the app first). Repeatable",
+    )
+    parser.add_argument(
+        "--record",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="deploy only: save this machine's copy of this ingest entry over the saved one. Repeatable",
+    )
     return parser.parse_args(argv)
 
 
@@ -2350,7 +2476,7 @@ def main(argv=None):
         return run_status(plan, platform_key, candidates, problems_only=args.problems)
     if not args.manifest and not args.no_prune:
         prune_before_deploy(candidates)
-    result = run_deploy(plan)
+    result = run_deploy(plan, seed=args.seed, record=args.record)
     if not mcp_ok:
         result = result or 1
     # deploy is the default command and every updater alias runs it bare, so the

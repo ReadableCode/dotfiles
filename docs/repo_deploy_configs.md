@@ -150,12 +150,35 @@ like `system` copies prune never removes them.
 
 ### Files ingested from one machine (`method: ingest`)
 
-An `ingest` entry runs the other way. Nothing is deployed, on any machine. On
-`WORKTREE_HOST` (fuji) each deploy reads the machine's own file at `dest` and
-writes it over the repo copy when the two differ. The checkout is then dirty,
-to be reviewed with `git diff` and committed by hand, like the deployment map.
-Every other machine skips the entry (`SKIP_HOST`), so no other checkout is
-ever dirtied.
+An `ingest` entry runs the other way. It acts on `WORKTREE_HOST` (fuji) alone:
+each deploy reads the machine's own file at `dest` and writes it over the repo
+copy when the two differ. The checkout is then dirty, to be reviewed with
+`git diff` and committed by hand, like the deployment map. Every other machine
+skips the entry (`SKIP_HOST`), so no other checkout is ever dirtied.
+
+The repo copy must never be overwritten by an app's defaults, so the deploy
+tells a machine whose copy is the real one from a machine that has not had the
+saved copy yet:
+
+| Status | When | What deploy does |
+| --- | --- | --- |
+| `OK` | the two match, or there is nothing on either side | nothing |
+| `NOT_DEPLOYED` | a saved copy exists, the machine has none, and the app's folder does not exist | puts the saved copy on the machine, so the app's first launch finds it |
+| `DIVERGED` | they differ, and they have matched on this machine before (or nothing is saved yet) | writes the machine's copy over the repo copy |
+| `UNSEEDED` | they differ and have never matched on this machine, or the app has run without writing this file yet | nothing, and says so |
+
+`UNSEEDED` is the app having run before its saved copy was there. Quit the
+app, then pick a side by entry name:
+
+```bash
+uv run python src/deploy_configs.py --seed <name>     # the saved copy goes onto this machine; its own copy is backed up
+uv run python src/deploy_configs.py --record <name>   # this machine's copy is saved over the repo copy
+```
+
+Bootstrap deploys before it installs apps, so on a new `WORKTREE_HOST` every
+saved copy is in place before its app first runs. That a machine's copy has
+matched the saved one is noted in `data/ingest_matched/<name>`, one empty file
+per entry, machine-local.
 
 It is for a file its app rewrites on its own, where a link turns the tracked
 file dirty on every machine and a deployed copy fights the app. T3 Code's
