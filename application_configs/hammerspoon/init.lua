@@ -7,6 +7,10 @@
 -- the client runs -c and then reads the pipe for more code until it closes.
 require("hs.ipc")
 
+-- Start at login. Set here and not only in Preferences, so a new Mac has it
+-- from the first time this config loads.
+hs.autoLaunch(true)
+
 ----------Hotkey Reference----------
 -- Update this table whenever you add or remove a binding
 local hotkeyRef = {

@@ -491,16 +491,17 @@ defaults write com.apple.finder AppleShowAllFiles -bool true && killall Finder
 A desktop only. A portable Mac keeps Remote Management and Screen Sharing off
 and carries `"vnc_server": false` in the inventory.
 
-System Settings → General → Sharing → **Remote Management**: turn it on. It
-opens a list of what a remote user may do: tick every box. Then click the ⓘ
-beside Remote Management and set:
+System Settings → General → Sharing → **Remote Management**: turn it on, then
+click the ⓘ beside it and set:
 
-- **Allow access for**: **Only these users**, with **Administrators** in the
-  list.
-- **Computer Settings...**: **Show Remote Management status in menu bar** on,
-  **Anyone may request permission to control screen** off, **VNC viewers may
-  control screen with password** on, with a password. The password is
-  machine-local and in no repo.
+- **Always show Remote Management status in menu bar**: on.
+- **Anyone may request permission to control screen**: off.
+- **VNC viewers may control screen with password**: on, then set the password.
+  It is machine-local and in no repo.
+- **Allow access for**: **Only these users**, with your own account in the
+  list. Add it with +. This list takes users only: it does not offer the
+  Administrators group that Remote Login's list has.
+- **Options...**: tick every box.
 
 A Mac on the hosts list of the stay-unlocked manifest entry gets its daemon
 from the next `gitpullall`, which asks for the sudo password once. It keeps
@@ -509,10 +510,13 @@ only the VNC password straight on the console session.
 
 ### 19. Hammerspoon and Maccy
 
-Open Hammerspoon from `/Applications`; it lives in the menu bar. Click its
-icon → **Reload Config**, and grant it Accessibility when prompted (System
-Settings → Privacy & Security → Accessibility). Its config and the saved
-window layouts are already deployed. Layouts are saved per set of displays, so
+Open Hammerspoon from `/Applications`; it lives in the menu bar. It does not
+ask for Accessibility on its own, so turn it on by hand: System Settings →
+Privacy & Security → Accessibility → **Hammerspoon** on (add it with + from
+`/Applications` when it is not listed). Then click its menu bar icon →
+**Reload Config**. The config turns on starting at login itself: menu bar
+icon → **Preferences** shows **Launch Hammerspoon at login** ticked after the
+reload. Its config and the saved window layouts are already deployed. Layouts are saved per set of displays, so
 a Mac on the layouts entry's hosts list with the same monitors as another one
 has that one's layouts: `Ctrl+Shift+L` applies them to every desktop.
 
