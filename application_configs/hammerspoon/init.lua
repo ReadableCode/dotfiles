@@ -163,6 +163,24 @@ end)
 -- assignment, and the only way to say it for an app whose windows want
 -- different desktops (Chrome, one profile per desktop).
 --
+-- An entry may carry "open": what Ctrl+Shift+L starts when the entry has no
+-- window. Nothing is opened for an entry without it.
+--   "open": true                    the app, when it is not running
+--   "open": { "args": ["--profile-directory=Default"] }
+--                                   a new window of the app with these
+--                                   arguments: one browser profile
+--   "open": { "file": "~/GitHub/fuji.code-workspace" }
+--                                   the app with this path as its argument,
+--                                   a link left as the link; skipped on a
+--                                   Mac that has no such file
+-- Either object may add "app", the name `open -a` knows the app by when that
+-- is not the name in the entry ("Code" is "Visual Studio Code"), and
+-- { "app": ... } alone opens the app by that name when it is not running: a
+-- Chrome web app is found by the name of its app file, not the one it runs
+-- under. An entry with
+-- a match is opened when no window on any desktop carries that title; one
+-- without is opened only when its app is not running at all.
+--
 -- Either can exist without the other. "Microsoft Edge": 3 with no rectangle is
 -- "keep Edge on desktop 3, I don't care where"; VS Code has a rectangle on all
 -- three desktops and no assignment, because it is three separate windows.
@@ -295,6 +313,27 @@ local function str(s)
     return '"' .. s .. '"'
 end
 
+-- An entry's "open" on one line: true, or an object with app, args and file in
+-- that order. Anything else is not written.
+local function encodeOpen(open)
+    if open == true then return "true" end
+    if type(open) ~= "table" then return nil end
+    local parts = {}
+    if type(open.app) == "string" and open.app ~= "" then
+        parts[#parts + 1] = '"app": ' .. str(open.app)
+    end
+    if type(open.args) == "table" and #open.args > 0 then
+        local args = {}
+        for _, a in ipairs(open.args) do args[#args + 1] = str(a) end
+        parts[#parts + 1] = '"args": [' .. table.concat(args, ", ") .. "]"
+    end
+    if type(open.file) == "string" and open.file ~= "" then
+        parts[#parts + 1] = '"file": ' .. str(open.file)
+    end
+    if #parts == 0 then return nil end
+    return "{ " .. table.concat(parts, ", ") .. " }"
+end
+
 local function encodeLayout(list)
     local rows = {}
     for _, item in ipairs(list or {}) do
@@ -308,6 +347,10 @@ local function encodeLayout(list)
         end
         if item.press and item.press ~= "" then
             match = match .. string.format('\n      "press": %s,', str(item.press))
+        end
+        local open = encodeOpen(item.open)
+        if open then
+            match = match .. string.format('\n      "open": %s,', open)
         end
         if item.unit then
             rows[#rows + 1] = string.format(
@@ -551,6 +594,7 @@ local function mergeByApp(existing, captured)
         end
         local e = table.remove(q, pick)
         e.match = slot.match            -- the match is config, not something capture sets
+        e.open = slot.open              -- so is what opens it
         e.title = nil
         -- A slot with no rectangle stays that way: recapturing a desktop must
         -- not quietly start managing where a window sits.
@@ -1199,14 +1243,174 @@ function wl.gather(done)
     moveWindows(wl.gatherPlan(), done)
 end
 
+----------Open what is not open----------
+-- An entry with "open" says what to start when it has no window (the forms
+-- are in the file-shape notes at the top of this section). Windows on other
+-- desktops are invisible from here, so "has no window" needs every desktop's
+-- titles: the gather walk notes them as it goes and the opening happens once
+-- it is back home, at no extra walk. What opens lands on this desktop, and a
+-- second gather from here sends it to the desktop the config names.
+
+-- The names an entry's app may go by: the one in the entry, and the one
+-- "open" starts it by. A Chrome web app renamed on one Mac runs under a
+-- different name on another while its app file is called the same on both.
+local function appNames(item)
+    local names = { item.app }
+    local how = type(item.open) == "table" and item.open or {}
+    if type(how.app) == "string" and how.app ~= "" and how.app ~= item.app then names[#names + 1] = how.app end
+    return names
+end
+
+-- hs.application.get matches substrings ("Code" finds "T3 Code (Beta)"), so
+-- compare exactly: the name it runs under, or the name of its app file.
+local function isRunning(item)
+    for _, app in ipairs(hs.application.runningApplications()) do
+        -- path() raises for a process that has no app bundle
+        local ok, path = pcall(function() return app:path() end)
+        local file = (ok and type(path) == "string") and path:match("([^/]+)%.app/?$") or nil
+        for _, name in ipairs(appNames(item)) do
+            if app:name() == name or file == name then return true end
+        end
+    end
+    return false
+end
+
+-- Add the titles of this desktop's windows to seen[app].
+local function noteWindows(seen)
+    for _, win in ipairs(currentWindows()) do
+        local name = win:application():name()
+        seen[name] = seen[name] or {}
+        table.insert(seen[name], win:title() or "")
+    end
+    return seen
+end
+
+local function hasWindow(seen, item)
+    for _, name in ipairs(appNames(item)) do
+        for _, title in ipairs(seen[name] or {}) do
+            if not item.match or item.match == "" or title:find(item.match, 1, true) then return true end
+        end
+    end
+    return false
+end
+
+-- The arguments for /usr/bin/open, or nil when the entry names a file this
+-- Mac does not have. -g keeps what opens from taking the keyboard, and from
+-- pulling the view to another desktop when the Dock assigns the app to one.
+local function openArgs(item)
+    local how = type(item.open) == "table" and item.open or {}
+    local app = (type(how.app) == "string" and how.app ~= "") and how.app or item.app
+    if type(how.file) == "string" and how.file ~= "" then
+        local path = how.file:gsub("^~", os.getenv("HOME") or "~")
+        if not hs.fs.attributes(path) then return nil end
+        -- The path goes in as an argument, not as a document: `open -a app
+        -- file` resolves a link first, and a VS Code workspace opened by its
+        -- real path is a second window whose folders do not resolve.
+        return { "-g", "-n", "-a", app, "--args", path }
+    end
+    if type(how.args) == "table" and #how.args > 0 then
+        local args = { "-g", "-n", "-a", app, "--args" }
+        for _, a in ipairs(how.args) do args[#args + 1] = tostring(a) end
+        return args
+    end
+    return { "-g", "-a", app }
+end
+
+-- What a run would open: the attached display set's entries that carry "open"
+-- and have no window, given the titles seen on every desktop. An entry with
+-- no match is missing only when its app is not running. Each app and match is
+-- listed once, however many desktops name it.
+function wl.openPlan(seen)
+    seen = seen or noteWindows({})
+    local doc, plan, did = wl.loadAll(), {}, {}
+    local keys = {}
+    for k, list in pairs(doc) do
+        if (k == "all" or tostring(k):match("^%d+$")) and type(list) == "table" then keys[#keys + 1] = tostring(k) end
+    end
+    table.sort(keys)
+    for _, k in ipairs(keys) do
+        for _, item in ipairs(doc[k]) do
+            local id = tostring(item.app) .. "\0" .. tostring(item.match or "")
+            if item.open and not did[id] then
+                did[id] = true
+                local matched = item.match and item.match ~= ""
+                local missing
+                if matched then missing = not hasWindow(seen, item) else missing = not isRunning(item) end
+                if missing then
+                    local args = openArgs(item)
+                    if args then plan[#plan + 1] = { item = item, args = args } end
+                end
+            end
+        end
+    end
+    return plan
+end
+
+local function planLabel(job)
+    local item = job.item
+    return item.app .. ((item.match and item.match ~= "") and (" (" .. item.match .. ")") or "")
+end
+
+local openTasks = {}
+
+-- Start everything in the plan, a second apart so two windows of one app do
+-- not race its start-up, wait until each has a window on this desktop (or 30 s
+-- have gone), then call done(opened).
+function wl.openMissing(seen, done)
+    local plan = wl.openPlan(seen)
+    if #plan == 0 then
+        if done then done(0) end
+        return
+    end
+    local names = {}
+    for _, job in ipairs(plan) do names[#names + 1] = planLabel(job) end
+    wl.log("opening %s", table.concat(names, ", "))
+    hs.alert.show("Opening " .. table.concat(names, ", "))
+
+    local function waitForWindows()
+        local tries = 0
+        local function check()
+            tries = tries + 1
+            local now, left = noteWindows({}), {}
+            for _, job in ipairs(plan) do
+                if not hasWindow(now, job.item) then left[#left + 1] = planLabel(job) end
+            end
+            if #left == 0 or tries >= 40 then
+                if #left > 0 then
+                    wl.log("no window yet for %s", table.concat(left, ", "))
+                    hs.alert.show("No window yet: " .. table.concat(left, ", "))
+                end
+                -- a window is listed before it has finished drawing
+                wl.after(1.5, function() if done then done(#plan) end end)
+            else
+                wl.after(0.75, check)
+            end
+        end
+        wl.after(1, check)
+    end
+
+    local i = 0
+    local function start()
+        i = i + 1
+        local job = plan[i]
+        if not job then return waitForWindows() end
+        local task
+        task = hs.task.new("/usr/bin/open", function() openTasks[task] = nil end, job.args)
+        openTasks[task] = true      -- held until it exits, like the timers
+        task:start()
+        wl.after(1, start)
+    end
+    start()
+end
+
 -- Gather from EVERY desktop first, then lay everything out. Two passes on
 -- purpose: a window gathered onto a desktop that was already positioned would
--- otherwise sit unplaced until the next run.
+-- otherwise sit unplaced until the next run. Between the two, back on the
+-- starting desktop, whatever the layout says to open and has no window is
+-- opened and sent to its desktop.
 function wl.applyAllNow()
-    local total = 0
-    wl.walkAsync(function(_, next_)
-        wl.gather(function(n) total = total + n; next_() end)
-    end, function()
+    local total, seen = 0, {}
+    local function layOut()
         if not wl.hasLayout() then
             wl.log("gathered %d window(s), no layout for %s so positions are left alone", total, wl.displaySet())
             hs.alert.show(string.format("Desktops sorted (%d moved), no window layout for %s", total, wl.displaySet()))
@@ -1214,6 +1418,15 @@ function wl.applyAllNow()
         end
         wl.log("gathered %d window(s), now applying", total)
         wl.walk(function(i) wl.apply(tostring(i)) end)
+    end
+    wl.walkAsync(function(_, next_)
+        noteWindows(seen)
+        wl.gather(function(n) total = total + n; next_() end)
+    end, function()
+        wl.openMissing(seen, function(opened)
+            if opened == 0 then return layOut() end
+            wl.gather(function(n) total = total + n; layOut() end)
+        end)
     end)
 end
 

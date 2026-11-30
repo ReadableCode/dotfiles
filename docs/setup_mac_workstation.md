@@ -423,7 +423,9 @@ to exist before it can place anything beyond the first desktop.
    desktops as the layouts use: three on the desk monitors.
 2. System Settings → Keyboard → **Keyboard Shortcuts…** → **Mission Control**
    → open the **Mission Control** group → tick **Switch to Desktop 1**, **2**
-   and **3**. They are listed only once those desktops exist.
+   and **3**. They are listed only once those desktops exist. When one is
+   missing from the list, quit System Settings and open it again: it lists
+   the desktops that existed when it started.
 
 **Dock order**, left to right:
 
@@ -520,7 +522,7 @@ from the next `gitpullall`, which asks for the sudo password once. It keeps
 the Mac unlocked after a Screen Sharing disconnect and puts a viewer holding
 only the VNC password straight on the console session.
 
-### 19. Hammerspoon and Maccy
+### 19. Hammerspoon, Maccy and DockDoor
 
 Open Hammerspoon from `/Applications`; it lives in the menu bar. It does not
 ask for Accessibility on its own, so turn it on by hand: System Settings →
@@ -530,7 +532,10 @@ Privacy & Security → Accessibility → **Hammerspoon** on (add it with + from
 icon → **Preferences** shows **Launch Hammerspoon at login** ticked after the
 reload. Its config and the saved window layouts are already deployed. Layouts are saved per set of displays, so
 a Mac on the layouts entry's hosts list with the same monitors as another one
-has that one's layouts: `Ctrl+Shift+L` applies them to every desktop.
+has that one's layouts: `Ctrl+Shift+L` applies them to every desktop, and
+first opens the apps and browser profiles the layouts file marks to be opened
+that have no window. It needs the desktops and their switch shortcuts from the
+system settings step.
 The hotkeys, the window layout editor and how layouts work:
 [howto_hammerspoon.md](./howto_hammerspoon.md).
 
@@ -546,6 +551,23 @@ clipboard history. Then:
 4. Its default hotkey, `Cmd+Shift+C`, is taken by a Hammerspoon hotkey; set
    another at **Open** in that tab to open it from the keyboard.
 
+Open DockDoor from `/Applications` and grant what it asks for: Accessibility
+and Screen Recording, both under System Settings → Privacy & Security. Then
+load the saved settings:
+
+1. DockDoor's Settings → **General** → **Backup & Restore** → **Import
+   Settings**.
+2. Choose `~/GitHub/personal_credentials/dockdoor/settings.json`. DockDoor
+   replaces its settings with the file's and restarts.
+3. The file pins the window switcher to a display by the id it has on the Mac
+   that exported it. If the switcher shows on the wrong screen, choose the
+   screen again in DockDoor's window switcher settings.
+
+That file is DockDoor's own export, kept in git. After changing a DockDoor
+setting that should last, on the Mac that keeps the records: **Export
+Settings** in the same place, save it over that file, then commit and push it
+from the credentials repo.
+
 ### 20. Stream Deck
 
 When the deck is plugged into this Mac. On the Mac that keeps the record of
@@ -553,6 +575,33 @@ the deck's profiles, they are already in place: bootstrap's deploy put them
 there before it installed the app. Plug the deck in and the keys are there.
 The keys that move windows call Hammerspoon's local server, so they work once
 Hammerspoon is running on the same Mac.
+
+A key shows a question mark when its plugin is not installed. The profiles
+hold each key's settings but not the plugins, and the Marketplace installs a
+plugin only for a signed-in Elgato account:
+
+1. In the Stream Deck app, open the Marketplace (the button at the top right
+   of its window) and sign in with the Elgato account when it asks.
+2. Search for each of these by name and get it. Each one downloads as a
+   `.streamDeckPlugin` file into `~/Downloads`:
+   - System Usage
+   - Weather
+   - Teams Control
+   - Meeting Controls for Stream Deck
+   - Home Assistant
+3. Open each downloaded file (double-click it, or all of them from a
+   terminal) and click **Install** when the Stream Deck app asks:
+
+   ```bash
+   cd ~/Downloads
+   for f in *.streamDeckPlugin; do open "$f"; sleep 5; done
+   ```
+
+   Each plugin's keys fill in as it installs. Quit the app from its menu bar
+   icon and open it again if a key still shows a question mark. Once they are
+   all installed, delete the downloads: `rm ~/Downloads/*.streamDeckPlugin`.
+4. If the Home Assistant keys stay blank, select one and enter the server
+   address and a long-lived access token in its settings.
 
 ### 21. Remote access
 

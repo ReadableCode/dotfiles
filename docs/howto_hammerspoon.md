@@ -87,6 +87,36 @@ assignment is what decides which side a captured window lands on.
 An app with neither is simply not managed: apply never touches it. Un-configuring
 an app means dropping both, which the editor's **Remove app…** does in one go.
 
+### Opening what is not open
+
+An entry may carry `"open"`: what Ctrl+Shift+L starts when that entry has no
+window. Nothing is opened for an entry without it, so closing an app the file
+does not mark keeps it closed.
+
+| `"open"` | What it starts | When |
+| --- | --- | --- |
+| `true` | The app. | The app is not running. |
+| `{ "args": ["--profile-directory=Default"] }` | A new window of the app with those arguments: one browser profile. | No window on any desktop has the entry's title match. |
+| `{ "file": "~/GitHub/fuji.code-workspace" }` | The app with that path as its argument, so a link opens as the link and not as the file it points to. | Same, and only on a Mac that has the file. |
+
+Either object may add `"app"`, the name `open -a` knows the app by when it is
+not the name in the entry (the entry says `Code`, the app is
+`Visual Studio Code`). `{ "app": "Google Calendar" }` on its own opens the app
+by that name when it is not running: a Chrome web app is found by the name of
+its file in `~/Applications/Chrome Apps.localized/`, which can differ from the
+name it runs under. The browser profile folders are the ones
+`chrome://version` and `edge://version` show as Profile Path.
+
+The walk that sends windows to their desktops also notes every desktop's
+window titles. Back on the starting desktop it opens what is missing, waits
+for each window (30 seconds at most), sends the new windows to their desktops
+and then positions everything. `hs -c 'return hs.inspect(wl.openPlan())'`
+prints what a run would open, judged from the current desktop only, and opens
+nothing.
+
+A window is told apart by its title, so a browser profile's entry needs a
+title match that names the profile.
+
 ### Telling one window of an app from another
 
 The Dock can only assign a whole app to a desktop, which is no help for VS Code:
