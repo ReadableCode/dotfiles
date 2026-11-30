@@ -522,9 +522,17 @@ has that one's layouts: `Ctrl+Shift+L` applies them to every desktop.
 The hotkeys, the window layout editor and how layouts work:
 [howto_hammerspoon.md](./howto_hammerspoon.md).
 
-Open Maccy once so it starts keeping clipboard history. Its default hotkey,
-`Cmd+Shift+C`, is taken by a Hammerspoon hotkey; set another in Maccy →
-Preferences to open it from the keyboard.
+Open Maccy from `/Applications`; it lives in the menu bar and starts keeping
+clipboard history. Then:
+
+1. Menu bar icon → **Preferences…** → **General** → tick **Launch at login**.
+   Without it Maccy is not running after a restart.
+2. System Settings → Notifications → **Maccy** → **Allow notifications** off.
+   Left on, it posts a notification for every copy.
+3. In the same **General** tab, under **Behavior**, tick **Paste
+   automatically**, and set **Search** to **Fuzzy**.
+4. Its default hotkey, `Cmd+Shift+C`, is taken by a Hammerspoon hotkey; set
+   another at **Open** in that tab to open it from the keyboard.
 
 ### 20. Stream Deck
 
@@ -600,31 +608,48 @@ When this Mac builds for iOS or watchOS and has about 30 GB of internal disk
 free. No app list installs Xcode: Apple allows it only as a download behind an
 Apple ID.
 
-1. Download the Xcode that matches this macOS (`sw_vers` shows the version; a
-   beta macOS needs the Xcode beta of the same number) as a `.xip` into
-   `~/Downloads`, from <https://developer.apple.com/download/all/>, signed in
-   with the Apple ID.
-2. Expand it, put it in `/Applications` and delete the archive. Expanding
-   takes a while and shows no progress. A beta expands as `Xcode-beta.app`:
+1. Find this Mac's macOS version and whether it is a beta:
+
+   ```bash
+   sw_vers
+   ```
+
+   A `BuildVersion` that ends in a lowercase letter is a beta.
+2. Open <https://developer.apple.com/download/all/?q=xcode>, signed in with the
+   Apple ID, and pick the entry named exactly **Xcode** plus that version:
+   - a release macOS: the one with the same number and no "beta" in its name
+     (macOS 27.2: **Xcode 27.2**);
+   - a beta macOS: the newest beta of the same number (macOS 27.3 beta:
+     **Xcode 27.3 beta 2**).
+
+   The page also lists **Command Line Tools**, **Additional Tools for Xcode**
+   and **Icon Composer** for each version. None of those is Xcode. Click
+   **View Details** on the right entry and download its `.xip` into
+   `~/Downloads`, the Apple silicon one when it offers two.
+3. Expand it, put it in `/Applications` and delete the archive. Expanding
+   takes a while and shows no progress. A release expands as `Xcode.app` and a
+   beta as `Xcode-beta.app`, which is what `$app` holds below:
 
    ```bash
    cd ~/Downloads
    xip --expand Xcode_*.xip
-   mv Xcode-beta.app /Applications/
+   app=$(ls -d Xcode*.app)
+   mv "$app" /Applications/
    rm Xcode_*.xip
    ```
 
-3. Point the toolchain at it, accept the license and install its components:
+4. Point the toolchain at it, accept the license and install its components,
+   in the same terminal:
 
    ```bash
-   sudo xcode-select -s /Applications/Xcode-beta.app/Contents/Developer
+   sudo xcode-select -s "/Applications/$app/Contents/Developer"
    sudo xcodebuild -license accept
    sudo xcodebuild -runFirstLaunch
    xcodebuild -version
    ```
 
    The last line printing a version means the app is complete and selected.
-4. Download the simulator runtimes for iPhone, iPad and Apple Watch, then
+5. Download the simulator runtimes for iPhone, iPad and Apple Watch, then
    check that an iOS and a watchOS runtime are listed:
 
    ```bash
@@ -633,9 +658,9 @@ Apple ID.
    xcrun simctl list runtimes
    ```
 
-5. Open it (`open -a Xcode-beta`). The first launch asks two things: at
-   **Import Settings** choose **Skip**, and at **Components** choose
-   **Download & Install**, which confirms what step 4 installed.
+6. Open it (`open "/Applications/$app"`). The first launch asks two things:
+   at **Import Settings** choose **Skip**, and at **Components** choose
+   **Download & Install**, which confirms what the step before installed.
 
 The external-SSD layout, the first project and keeping runtimes pruned:
 [setup_xcode_beta.md](./setup_xcode_beta.md).
