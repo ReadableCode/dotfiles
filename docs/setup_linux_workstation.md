@@ -275,9 +275,8 @@ sudo dnf autoremove
 Beyond upgrading packages, `myupdater` re-checks three things a release upgrade
 or a vendor installer silently breaks, and repairs each in place after a `[y/N]`.
 All three are **no-ops once healthy**, so a normal run prints where it stands and
-changes nothing. None of them is a manual step — that is the point. Every one of
-these was a "run these commands after an upgrade" note in this document, and each
-one had been skipped for years on the machine it was written for.
+changes nothing. None of them is a manual step, on purpose: a "run these commands
+after an upgrade" note gets skipped, so each repair is a check the updater runs.
 
 | Check | What it repairs |
 |-------|-----------------|

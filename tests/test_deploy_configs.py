@@ -2597,3 +2597,13 @@ def test_seed_and_record_refuse_a_name_that_is_not_an_ingest_entry_here(tmp_path
     assert deploy_configs.run_deploy(plan, record=["nosuch"]) == 2
     assert "nosuch" in capsys.readouterr().out
     assert not (tmp_path / "repo" / "settings.json").exists()
+
+
+def test_a_name_given_to_both_seed_and_record_is_refused(tmp_path, capsys):
+    machine = write_file(str(tmp_path / "machine" / "app" / "settings.json"), '{"a": 1}')
+    write_file(str(tmp_path / "repo" / "settings.json"), '{"a": 2}')
+    plan = _ingest_plan(tmp_path, {"settings": ("repo/settings.json", machine)})
+    assert deploy_configs.run_deploy(plan, seed=["settings"], record=["settings"]) == 2
+    assert "pick one" in capsys.readouterr().out
+    assert (tmp_path / "repo" / "settings.json").read_text() == '{"a": 2}'
+    assert open(machine).read() == '{"a": 1}'

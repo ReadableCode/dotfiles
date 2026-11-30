@@ -40,7 +40,7 @@ That covers:
 
   The same "travels with every machine" reasoning can also justify a tool
   getting its own repo cloned alongside: the status board TUI (remote jobs
-  and PRs, panels discovered from sibling `*_credentials` repos) now lives
+  and PRs, panels discovered from sibling `*_credentials` repos) lives
   in the sibling `status_board` repo (github.com/ReadableCode/status_board).
 
 Machines clone dotfiles and nothing else to get their runtime tooling: the

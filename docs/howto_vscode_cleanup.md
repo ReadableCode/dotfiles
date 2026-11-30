@@ -112,7 +112,7 @@ Why each one goes:
 | openxml-explorer | Raw Office-XML inspection, not used (Excel viewing stays via `gc-excelviewer`) |
 | todo-tree | TODO/FIXME sidebar tree; activates on startup and scans every workspace folder — ripgrep/search covers the same ground |
 | docxreader | In-editor `.docx` viewer; no `.docx`/`.dotx` files in any repository |
-| terraform | **Reversal of an earlier keep.** Jason confirmed he does not use it. The "heavily used" note came from file count, not from him — the only `.tf` files are 10 under one work repo's `terraform/`, which he doesn't edit in-editor. It also activates at startup via `workspaceContains:**/*.tf,**/*.tfvars` and was the noisiest extension log in the session |
+| terraform | Not used. The only `.tf` files are 10 under one work repo's `terraform/`, which are not edited in the editor. It also activates at startup via `workspaceContains:**/*.tf,**/*.tfvars` and writes the noisiest extension log |
 | vscode-pull-request-github | In-editor GitHub PR/issue review; PRs are handled via `gh` CLI and browser |
 | csdevkit / csharp | C# Dev Kit + language support. **Conditional** — remove only where no C# project exists (kept on Windows, see Platform exceptions). Uninstall the csdevkit **pack first** — it takes csharp with it |
 | vscode-dotnet-runtime | Only existed as a dependency of openxml-explorer / csdevkit — remove it **after** those or the uninstall is refused, and keep it wherever csdevkit is kept |
@@ -193,7 +193,7 @@ pack, Docker official extensions (`docker.docker`, `ms-azuretools.vscode-docker`
 whichever is present, markdownlint, prettier, prettier-sql, sqltools (+ pg
 driver), rainbow-csv, gc-excelviewer, sqlite-viewer (`qwtel.sqlite-viewer`),
 gitignore, git-graph
-(`mhutchie.git-graph` — Jason wants it despite the multiroot scroll-lag cost,
+(`mhutchie.git-graph`, Jason wants it despite the multiroot scroll-lag cost,
 do not remove), yaml
 (`redhat.vscode-yaml`, schema validation used everywhere), makefile-tools
 (`ms-vscode.makefile-tools`), open-in-github, dracula theme, great-icons,
@@ -214,7 +214,7 @@ built-in**, so it shows up activating in `exthost.log` while being absent from
    description of what it does, whether anything in his repositories appears to
    use it, and a keep/remove recommendation — then act on his answers. Matching
    files in a repository are evidence the extension *could* be used, not that it
-   is — Terraform has matching files and is still a removal.
+   is, Terraform has matching files and is still a removal.
    When a keep rests only on file counts, say so and ask.
 3. Check the newest full session under the VS Code logs dir for extensions that
    fail to activate, repeated errors, or unresponsive-extension-host events, and

@@ -963,6 +963,10 @@ def ingest_machine_file(repo_path, system_path, marker=None, decided=None, force
         return seed_machine_copy(repo_path, system_path, marker)
     if status == "UNSEEDED":
         label = name or "<entry>"
+        if not os.path.exists(system_path):
+            print("  left alone: the app has run here without the saved copy and has not written this one yet.")
+            print(f"  Quit the app, then run deploy with --seed {label} to put the saved copy here.")
+            return "skipped"
         print("  left alone: this machine's copy has never matched the saved one.")
         print(f"  Quit the app, then run deploy with --seed {label} to put the saved copy here,")
         print(f"  or with --record {label} to save this machine's copy over the saved one.")
@@ -1628,7 +1632,7 @@ def planned_action(status, on_drift="replace", method="symlink"):
             "(git diff to review, then commit); the machine's file is not touched",
             "NOT_DEPLOYED": "deploy would put the saved copy on this machine, before the app first runs",
             "UNSEEDED": "deploy leaves both alone. Quit the app, then run deploy with --seed <name> to put the "
-            "saved copy here, or with --record <name> to save this machine's copy over the saved one",
+            "saved copy here, or, when this machine has a copy, with --record <name> to save it over the saved one",
         }.get(status, "unknown")
     if status == "NOT_A_LINK" and on_drift == "adopt":
         return (
@@ -1742,6 +1746,10 @@ def run_deploy(plan, seed=(), record=()):
         print(
             paint(f"--seed and --record take an ingest entry that applies here; not one: {', '.join(unknown)}", "red")
         )
+        return 2
+    both = sorted(set(seed) & set(record))
+    if both:
+        print(paint(f"--seed and --record are opposite directions; pick one for: {', '.join(both)}", "red"))
         return 2
     forced = {name: "seed" for name in seed}
     forced.update({name: "record" for name in record})

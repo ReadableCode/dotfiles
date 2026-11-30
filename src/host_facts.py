@@ -30,7 +30,8 @@ import sys
 
 # Installed DIMMs never total exactly what the OS reports (firmware reserves
 # some), so snap to the nearest real module size rather than recording 62.
-COMMON_MEMORY_GB = [0.5, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256]
+# 18 and 36 are Apple silicon sizes; without them a 36 GB Mac reads as 32.
+COMMON_MEMORY_GB = [0.5, 1, 2, 3, 4, 6, 8, 12, 16, 18, 24, 32, 36, 48, 64, 96, 128, 192, 256]
 
 
 def run(*argv):

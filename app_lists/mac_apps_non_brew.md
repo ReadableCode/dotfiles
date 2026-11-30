@@ -14,18 +14,23 @@ to this file at the end of a run.
 
 Installed from Logitech's own installers, not Homebrew:
 
-- Logi Options
-- Logitech G Hub
+- Logi Options+: <https://www.logitech.com/software/logi-options-plus.html>
+- Logitech G HUB: <https://www.logitechg.com/innovation/g-hub.html>
+
+## Other vendor installers
+
+- GLKVM: the `.dmg` from the vendor's download page. It is not an App Store
+  app.
 
 ## App Store apps
 
 - WireGuard
-- GLKVM
 
 ## Xcode (MacBookProM5 and Fuji)
 
-Xcode-beta and its iOS and watchOS simulator runtimes, for building iPhone,
-iPad and Apple Watch apps. Installed on MacBookProM5 and Fuji, the two Macs
-with the internal space for it: Envy and any other Mac keep only the Command
-Line Tools Homebrew brings. Steps and the reason for the scope in
-`docs/setup_xcode_beta.md`.
+Xcode and its iOS and watchOS simulator runtimes, for building iPhone, iPad
+and Apple Watch apps: the release on a release macOS, the matching beta on a
+beta macOS. Installed on MacBookProM5 and Fuji, the two Macs with the internal
+space for it: Envy and any other Mac keep only the Command Line Tools Homebrew
+brings. The steps are in `docs/setup_mac_workstation.md`, and the external-SSD
+layout and the reason for the scope in `docs/setup_xcode_beta.md`.

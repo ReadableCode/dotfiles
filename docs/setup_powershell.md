@@ -2,7 +2,7 @@
 
 ## Making Symbolic Links
 
-> Dotfiles config links are not created by hand anymore — they are driven by
+> Dotfiles config links are not created by hand: they are driven by
 > `deploy_manifest.yaml` via
 > `uv run python src/deploy_configs.py` (see [repo_deploy_configs.md](./repo_deploy_configs.md)).
 > With Developer Mode enabled, real symlinks work without admin; the deploy

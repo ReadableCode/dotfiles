@@ -1362,12 +1362,25 @@ local function isRunning(item)
     return false
 end
 
--- Add the titles of this desktop's windows to seen[app].
+-- Add the titles of this desktop's windows to seen[app]. A minimised window
+-- counts: it is not on screen, so currentWindows leaves it out, and without it
+-- a minimised browser profile would be opened a second time.
 local function noteWindows(seen)
-    for _, win in ipairs(currentWindows()) do
+    local done = {}
+    local function add(win)
+        if not win or done[win:id()] then return end
+        done[win:id()] = true
         local name = win:application():name()
         seen[name] = seen[name] or {}
         table.insert(seen[name], wl.titleOf(win))
+    end
+    for _, win in ipairs(currentWindows()) do add(win) end
+    for _, app in ipairs(hs.application.runningApplications()) do
+        if app:kind() == 1 then
+            for _, win in ipairs(app:allWindows()) do
+                if win:isMinimized() then add(win) end
+            end
+        end
     end
     return seen
 end

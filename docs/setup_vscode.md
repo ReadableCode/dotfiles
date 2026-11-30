@@ -39,8 +39,8 @@
 
 ## Linking Settings Files
 
-Settings deployment is manifest-driven (entry `vscode_settings` in
-`deploy_manifest.yaml` — see
+Settings deployment is manifest-driven (entry `vscode_settings` in the
+credentials repo's overlay manifest, see
 [repo_deploy_configs.md](./repo_deploy_configs.md)):
 
 ```bash

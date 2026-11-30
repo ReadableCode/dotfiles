@@ -119,7 +119,7 @@ SSH into Server:
 - Default port is 8022
 
 ```bash
-ssh u0_a1053@192.168.86.249 -p 8022
+ssh <user>@<phone address> -p 8022
 ```
 
 Turn off password authentication:

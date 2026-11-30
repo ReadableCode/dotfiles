@@ -142,8 +142,8 @@ account password.
 | Enable remote configuration modification | **off** | It would let a connected client rewrite these rules, including the password. |
 | Clipboard (Permissions card) | **on** | Clipboard sync in both directions is the reason this beat a browser gateway. |
 
-None of the four options that are on has been tried here. Whether each one
-stays on is a backlog entry.
+Remote restart, the terminal, TCP tunneling and session recording are on and
+have not been used from the phone.
 
 The permanent password is **machine-local and in no repo**, like `~/.vnc/passwd`.
 RustDesk stores it in `RustDesk.toml` as a derived value plus a salt, beside the

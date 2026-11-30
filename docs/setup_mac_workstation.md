@@ -29,8 +29,8 @@ Mac finds itself in the repos on its first deploy.
 5. If its VS Code window is placed by a saved layout, add a title match for
    `<host> (Workspace)` to `window_layouts.json`, beside the entry of the
    machine it mirrors.
-6. Run a deploy on the machine that draws the deployment map and read the new
-   machine's column in `generated/deploy_map.txt`: it lists what the new Mac
+6. Run `gitpullall` on the machine that draws the deployment map and read the
+   new machine's column in `generated/deploy_map.txt`: it lists what the new Mac
    will receive ([repo_deploy_configs.md](./repo_deploy_configs.md)).
 
 ## On the new Mac
@@ -128,7 +128,18 @@ Confirm from the other machine that
 
 ### 5. Give it a fixed address
 
-Reserve an address for the Mac on the router. Then, on the set-up machine, put
+Reserve the address the Mac has now, so it keeps it. The router asks for two
+values, which the Mac prints (`en0` is the first network port; use `en1` when
+that one is not the connection in use):
+
+```bash
+ipconfig getifaddr en0                     # the address it has now
+ifconfig en0 | awk '/ether/ {print $2}'    # that port's hardware (MAC) address
+```
+
+In the router's app or admin page, open the DHCP reservations (also called
+static leases or reserved addresses) and add one with that hardware address
+and that address. Then, on the set-up machine, put
 it in the Mac's inventory record as `"hostname": "<address>"`
 (`<context>_hosts.json`) and commit and push that credentials repo. The ssh
 and vnc aliases on every machine use it from their next pull.
@@ -144,9 +155,10 @@ cat ~/.ssh/id_rsa.pub
 
 Register the public key (the line `cat` printed) in two places:
 
-- **GitHub**, in a browser that is signed in to it: profile picture →
-  Settings → SSH and GPG keys → New SSH key, paste it. No browser is set up on
-  this Mac yet, so use another machine's, or sign in with Safari here.
+- **GitHub**, from the set-up machine, whose browser is already signed in
+  (this Mac has no browser or password manager yet). Print the key there with
+  `ssh <user>@<name>.local cat .ssh/id_rsa.pub`, then in its browser: profile
+  picture → Settings → SSH and GPG keys → New SSH key, paste it.
 - **`~/.ssh/authorized_keys` on each machine that hosts a credentials repo**,
   from the set-up machine, once per host:
 
@@ -229,6 +241,14 @@ gitpullall --check
 
 It reports anything still behind or undeployed and changes nothing.
 
+Bootstrap cloned dotfiles over https, which cannot push. Point it at ssh,
+which the key registered with GitHub allows:
+
+```bash
+git -C ~/GitHub/dotfiles remote set-url origin git@github.com:ReadableCode/dotfiles.git
+git -C ~/GitHub/dotfiles fetch
+```
+
 ### 10. Bitwarden
 
 Open Bitwarden and sign in before anything else: every sign-in below takes its
@@ -261,8 +281,35 @@ after this one sign in to things in them.
    Either way its name starts as the account's domain until you change it.
 5. After adding each profile, open `chrome://version` in it and read the end
    of **Profile Path**. It has to be the folder that profile has on the other
-   machines. A profile in the wrong folder is moved with Chrome closed; the
-   commands are in the note named below.
+   machines. A profile in the wrong folder is moved with Chrome fully quit.
+   With `Profile 3` as the folder it has and `Profile 2` as the one it should
+   have (for Edge the folder is `Microsoft Edge` and the path in the script
+   is `/Microsoft Edge/`):
+
+   ```bash
+   cd ~/Library/Application\ Support/Google/Chrome
+   cp -p "Local State" "Local State.before-folder-rename"
+   mv "Profile 3" "Profile 2"
+   python3 - "Profile 3" "Profile 2" <<'PY'
+   import json, sys
+   old, new = sys.argv[1], sys.argv[2]
+   def fix(o):
+       if isinstance(o, dict):
+           return {(new if k == old else k): fix(v) for k, v in o.items()}
+       if isinstance(o, list):
+           return [fix(v) for v in o]
+       if isinstance(o, str):
+           return new if o == old else o.replace("/Chrome/%s/" % old, "/Chrome/%s/" % new)
+       return o
+   for path in ("Local State", new + "/Preferences"):
+       json.dump(fix(json.load(open(path))), open(path, "w"), separators=(",", ":"))
+   PY
+   ```
+
+   The browser signs a profile out when its folder is renamed. Open the
+   profile, sign in with the same account, and at **Do you want to create a
+   new profile for work?** choose **No, continue to work in this profile**,
+   then turn sync on again.
 6. To use up a folder number when a profile has to land on a higher one, add
    an empty profile and delete it: profile picture → **Add Chrome Profile** →
    **Continue without an account**, then profile picture → **Manage Chrome
@@ -286,8 +333,7 @@ after this one sign in to things in them.
   and `edge://version` show the folder of the profile you are in, under
   Profile Path.
 
-Which account goes in which browser, under which name and folder, and how to
-move a profile that landed in the wrong folder, is in
+Which account goes in which browser, under which name and folder, is in
 `notes/browser_profiles.md` in the personal credentials repo.
 
 **Web apps.** Sync lists a profile's web apps but does not install them on
@@ -339,16 +385,31 @@ those repos, because their keys did not exist yet.
 ### 13. Tailscale
 
 Open Tailscale and sign in. A Mac whose inventory record has a
-`tailscale.advertise_routes` list becomes a subnet router on its next
-`gitpullall`; approving the route is in
+`tailscale.advertise_routes` list advertises those routes on its next
+`gitpullall`. A route is unused until it is approved, once per machine:
+
+1. Open the Tailscale admin console, <https://login.tailscale.com/admin/machines>.
+2. On this Mac's row: the three-dot menu → **Edit route settings** → tick the
+   subnet → **Save**.
+3. Same menu → **Disable key expiry**, so the router does not drop off the
+   tailnet when its key ages out.
+
+How subnet routers and name resolution work:
 [setup_tailscale.md](./setup_tailscale.md).
 
 ### 14. Apps a package list cannot install
 
-Sign in to the App Store, then install what
-[mac_apps_non_brew.md](../app_lists/mac_apps_non_brew.md) lists: the Logitech
-installers and the App Store apps. In Logi Options+, set the mouse's scroll
-wheel direction to **Standard**.
+Sign in to the App Store, then install the apps no package list carries
+([mac_apps_non_brew.md](../app_lists/mac_apps_non_brew.md) is the list):
+
+- **Logi Options+**: download the installer from
+  <https://www.logitech.com/software/logi-options-plus.html> and run it. Then
+  set the mouse's scroll wheel direction to **Standard** in it.
+- **Logitech G HUB**: download the installer from
+  <https://www.logitechg.com/innovation/g-hub.html> and run it.
+- **GLKVM**: the `.dmg` from the vendor's download page; open it and drag the
+  app to Applications.
+- **WireGuard**: App Store → search for it → **Get**.
 
 ### 15. Accounts and Full Disk Access
 
@@ -370,6 +431,12 @@ cd ~/GitHub/dotfiles && uv run python src/shortcuts_export.py --sign application
 Double-click the file and choose Add Shortcut. Keep the name exactly
 `Add Reminder`. What each permission is for: [setup_mac_mcp.md](./setup_mac_mcp.md).
 
+Turn on **Text Message Forwarding** for this Mac, on the iPhone: Settings →
+Apps → Messages → Text Message Forwarding. Without it the Mac sends iMessage,
+but SMS and RCS to Android users fail with "Not Delivered". If the Mac is not
+in that list, Messages → Settings → iMessage on the Mac does not have the
+phone number ticked under "You can be reached for messages at".
+
 ### 16. T3 Code and Claude
 
 On the Mac that keeps the T3 settings record, the saved settings are already
@@ -387,8 +454,19 @@ cp ~/GitHub/personal_credentials/t3code/{settings,client-settings,keybindings}.j
 Leave telemetry on in the Claude settings: `DISABLE_TELEMETRY=1` silently
 disables `/remote-control`, which is how the mobile app reaches a session.
 
-Signing in, providers and GitHub:
-[setup_t3_code.md](./setup_t3_code.md), "New-Mac setup checklist".
+Sign in:
+
+1. Claude: run `claude auth login` in Terminal and finish in the browser.
+2. T3 Code: Settings (bottom left) → **Providers** lists Claude. If that row
+   complains, the fix is `claude auth login` again, not anything in the app.
+3. Settings → **Source Control** shows GitHub "Authenticated as" the personal
+   account; click rescan if it does not.
+4. Sign the app in to the T3 account. The environments linked to the account
+   appear on their own; none is re-created per machine.
+
+First-launch quirks, the settings themselves and the checks for a remote
+environment: [setup_t3_code.md](./setup_t3_code.md), "New-Mac setup
+checklist".
 
 If `gitpullall --check` lists a saved copy as `UNSEEDED`, the app ran on this
 Mac before its saved copy was there, so the deploy touches neither. Quit the
@@ -582,6 +660,16 @@ there before it installed the app. Plug the deck in and the keys are there.
 The keys that move windows call Hammerspoon's local server, so they work once
 Hammerspoon is running on the same Mac.
 
+On any other Mac the profiles are copied in by hand, with the app quit from
+its menu bar icon. The first line moves the app's own folder aside and is only
+for a Mac where the app has already run:
+
+```bash
+mv ~/Library/Application\ Support/com.elgato.StreamDeck/ProfilesV3 ~/Library/Application\ Support/com.elgato.StreamDeck/ProfilesV3.default
+mkdir -p ~/Library/Application\ Support/com.elgato.StreamDeck
+cp -R ~/GitHub/personal_credentials/streamdeck/ProfilesV3 ~/Library/Application\ Support/com.elgato.StreamDeck/
+```
+
 A key shows a question mark when its plugin is not installed. The profiles
 hold each key's settings but not the plugins, and the Marketplace installs a
 plugin only for a signed-in Elgato account:
@@ -618,7 +706,9 @@ no relay server in the path. It is for a Mac whose inventory record has a
 1. Open RustDesk once, so it writes its config. It is installed from the app
    lists.
 2. Install its service from the app, approving it with the account password.
-   Without the service the Mac answers only while the app is open.
+   Without the service the Mac answers only while the app is open. It is
+   installed when this prints a path:
+   `ls /Library/LaunchDaemons/com.carriez.RustDesk_service.plist`.
 3. Run `gitpullall`, which sets the direct-connection options from the
    inventory record, then quit and reopen RustDesk so it reads them.
 4. Open its settings: the three-dot button right of the "ID" label at the top
@@ -665,9 +755,17 @@ are paths relative to `~/GitHub`. VS Code has to open the link itself. Opened
 as the real file inside a credentials repo, every folder in the workspace is
 broken. The window title tells which one is open: `<name> (Workspace)` is the
 link, `workspace.<name> (Workspace)` is the real file.
-Extensions and sign-in: [setup_vscode.md](./setup_vscode.md). Python comes
-from uv, which bootstrap installed ([setup_python.md](./setup_python.md)). A
-Mac that runs containers: [setup_docker.md](./setup_docker.md).
+
+Its settings are already deployed. What is left is by hand:
+
+- Extensions: `Cmd+Shift+X`, search for each one, **Install**. The list is in
+  [setup_vscode.md](./setup_vscode.md).
+- GitHub: the Accounts icon at the bottom left → **Sign in with GitHub**, and
+  finish in the browser.
+- Python needs nothing here: it comes from uv, which bootstrap installed
+  ([setup_python.md](./setup_python.md)).
+- Containers are not part of this setup. A Mac that needs them follows
+  [setup_docker.md](./setup_docker.md).
 
 ### 23. Xcode
 
@@ -848,14 +946,12 @@ and the bridge presents its own fallback identity instead: a display named
 as a real monitor, restores the saved mirror config, and locks the built-in
 panel into a hardware-mirror set with a sink that has no receiver behind it.
 
-Symptom: the built-in screen flashes only while docked. Apple
-power and battery never bring that video path up, so they are clean. Power
-delivery and hotplug were ruled out from `pmset -g log` and the unified log;
-the only display reconfiguration is the dock attach itself.
+Symptom: the built-in screen flashes, and only while docked. On Apple power
+or battery that video path is never up, so the screen is steady.
 
-Diagnosis: `system_profiler SPDisplaysDataType` shows a "DP2HDMI" display
-with Mirror: On next to Color LCD. Disabling that display in software stopped
-the flashing immediately.
+Check: `system_profiler SPDisplaysDataType` shows a "DP2HDMI" display with
+Mirror: On next to Color LCD. Power delivery and hotplug are not the cause:
+the dock attach is the only display reconfiguration in `pmset -g log`.
 
 Fix: pull the HDMI cable out of the dock unless the monitor is actually on
 that input, or switch the monitor to the dock input before docking so it
@@ -878,8 +974,8 @@ for d in ids.prefix(Int(n)) where CGDisplayIsBuiltin(d) == 0 {
 CGCompleteDisplayConfiguration(cfg, .permanently)
 ```
 
-Note for any log work on this machine: inside a non-interactive zsh a bare
-`log` is the zsh builtin and returns nothing; use `/usr/bin/log show`.
+Reading the unified log from a script: inside a non-interactive zsh a bare
+`log` is the zsh builtin and returns nothing. Use `/usr/bin/log show`.
 
 ## Chrome web apps: one shim per site
 

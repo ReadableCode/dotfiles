@@ -667,8 +667,8 @@ means the fleet actually changed:
   was added), and per-host `counts` follow the `ACTIONS` order.
 - The text file writes every fact once, on a line that names what it is
   about. The page's JSON holds each link several times (per entry, per
-  machine, per zone, in the path tree), so a diff of it was dozens of hunks
-  with no context; that is why there is no `deploy_map.json` any more. The
+  machine, per zone, in the path tree), so a diff of it is dozens of hunks
+  with no context; that is why there is no `deploy_map.json`. The
   per-machine totals the page shows are left out of the text, since every new
   link would change one line per machine it lands on.
 - The JSON the page embeds keeps a container on one line up to

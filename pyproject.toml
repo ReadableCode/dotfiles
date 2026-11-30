@@ -23,11 +23,8 @@ dependencies = [
 testpaths = ["tests"]
 
 [tool.ruff]
-# One tool in place of flake8 + isort, and one config in place of .flake8,
-# .isort.cfg and a [tool.flake8] block flake8 never even read (it has no
-# pyproject support). The old .isort.cfg also carried ten known_third_party
-# names copied from a work repo - brand_tools, concur_schemas and friends -
-# none of which have ever existed here.
+# ruff is the formatter, the linter and the import sorter, and this is its
+# only config: there is no flake8, isort, .flake8 or .isort.cfg.
 line-length = 120
 
 [tool.ruff.lint]

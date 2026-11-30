@@ -38,8 +38,8 @@ Remote access to the two desk Macs:
 |---|---|---|
 | Stay unlocked after a Screen Sharing disconnect | yes | yes |
 | RustDesk direct access | yes | yes |
-| Sunshine (Moonlight host) | no | yes |
-| Tailscale subnet route for the LAN | no | yes |
+| Sunshine (Moonlight host) | yes | yes |
+| Tailscale subnet route for the LAN | yes | yes |
 
 ## Desk layout
 
@@ -121,8 +121,9 @@ Machines that are not candidates, and why:
 
 ## T3 Connect slots
 
-Which machines hold a slot, and why, is in `docs/setup_t3_code.md`, "Slot
-policy". The MacBook is a client only.
+Fuji holds a slot. Which other machines do, and why, is in
+`docs/setup_t3_code.md`, "Slot policy". The MacBook and Yoga7i are clients
+only.
 
 ## Provisioning a new dev target
 
@@ -136,6 +137,5 @@ policy". The MacBook is a client only.
 
 ## Open
 
-- Whether Fuji takes a T3 Connect slot.
 - How personal dev divides between Fuji and JasonZephyrus.
 - What Envy's display is once Fuji has its monitor inputs.

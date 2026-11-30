@@ -164,7 +164,7 @@ Fedora that fails — `gcc` ships, the C++ compiler does not — and the failure
 mode is nasty: `make ... Error 127`, after which **`npx t3 ...` exits 1
 printing absolutely nothing**, which reads like a broken network rather than a
 missing package. `sudo dnf install -y gcc-c++ make` (Debian:
-`build-essential`). `setup_t3_server_prereqs_linux.sh` now checks for this;
+`build-essential`). `setup_t3_server_prereqs_linux.sh` checks for this;
 it's also in the Fedora package line in
 [setup_linux_workstation.md](./setup_linux_workstation.md).
 
@@ -321,15 +321,14 @@ loginctl show-user "$USER" -p Linger           # ...without a login
 different servers: the launcher in `~/.t3/ssh-launch/*/run-t3.sh` prefers a
 `t3` on PATH and otherwise runs `npx t3@<version>`, starting a server of its
 own — the same "second server" hazard as the copy-update-command bug above.
-No machine uses the SSH card any more. To check a host, `ls ~/.t3/ssh-launch`
+No machine uses the SSH card. To check a host, `ls ~/.t3/ssh-launch`
 should find nothing and the only `t3 serve` process should be the boot
 service's child; a launcher folder that comes back means some client still
 has an SSH environment saved for that host.
 
 ## New-Mac setup checklist
 
-Ordered steps to bring a fresh Mac (e.g. the MacBook) to the same state as
-Envy. Works for a human or for an agent driving the GUI with computer use —
+Ordered steps to bring a fresh Mac to the same state as the desk Mac. Works for a human or for an agent driving the GUI with computer use —
 agent-specific notes are marked **[agent]**. Details for each step live in the
 sections below; this is the order that matters.
 
@@ -589,6 +588,7 @@ Current fleet:
 | Machine | How | Notes |
 |-------------|-----|-------|
 | Envy (local) | implicit | The desktop app's own server. |
+| Fuji | T3 Connect | macOS: the desktop app's own server, published through T3 Connect. |
 | JasonZephyrus | T3 Connect | Fedora: systemd boot service (`t3 service install`), not the SSH card, with agent-activity publishing on. No `t3` on PATH: the CLI is the service's own copy, `T3CODE_HOME=~/.t3 ~/.t3/runtime/versions/<version>/t3` (a bare `npx t3` starts a second server). See [Install (Linux)](#install-linux--always-on-server-via-systemd). |
 | EliteDesk | T3 Connect | Ubuntu: systemd boot service, agent-activity publishing on, node from nvm linked into `~/.local/bin` by the prereq script. Same CLI path as JasonZephyrus. |
 | nukbuntu | T3 Connect | Ubuntu: same setup as EliteDesk. |
@@ -606,10 +606,10 @@ into the T3 account sees every slotted environment without a slot of its own,
 and the desktop app raises its own notifications for every environment it is
 connected to (`apps/web/src/components/ThreadNotificationCoordinator.tsx`
 upstream); only phone push and Live Activities come from the relay. The
-account holds more than the default three since 2026-11 (see the tunnel cap
-row under the gaps); the slots go to Envy, the work laptops, JasonZephyrus (the
-always-on agent server and dev target), EliteDesk, nukbuntu and RyzenWhite. The
-MacBook is a client only: a thread
+account holds more than the default three (see the tunnel cap
+row under the gaps); the slots go to Fuji, Envy, the work laptops, JasonZephyrus
+(the always-on agent server and dev target), EliteDesk, nukbuntu and RyzenWhite.
+The MacBook and Yoga7i are clients only: a thread
 started on the MacBook is finished there. To move a slot: turn T3 Connect off
 on the old host (Settings → Connections), then on any signed-in client open
 the account avatar → **Manage account** → **T3 Connect** and **Deregister**
@@ -757,10 +757,10 @@ running version) and wait for the 4 registered connections in
 `settings.json`, `client-settings.json` and `keybindings.json` in
 `~/.t3/userdata/` are **not linked**, by this repo or by any context. Each
 machine's T3 owns its own three files. T3 writes them itself, after an in-app
-change, after an app update and when a client pushes its shared settings, and
-while they were links into a checkout those writes went through the link: the
-machine was left with a modified tracked file, and git refused its next pull
-of that file.
+change, after an app update and when a client pushes its shared settings.
+Through a link into a checkout those writes go into the tracked file: the
+machine is left with a modified tracked file, and git refuses its next pull
+of that file. That is why they are not links.
 
 A record of fuji's files is kept in `personal_credentials/t3code/`. Three
 `method: ingest` entries in `personal_manifest.yaml` (`t3code_settings`,
@@ -924,7 +924,7 @@ Contribution mechanics, from `CONTRIBUTING.md` and `.github/pull_request_templat
 4. Expect `vouch:unvouched` (`.github/VOUCHED.td`) and `size:*` labels from
    the bots, plus Macroscope and CodeRabbit reviews. Unvouched PRs are
    routinely closed.
-5. As of 2026-09-19 the orchestration and provider layers under
+5. The orchestration and provider layers under
    `apps/server/src/{orchestration,provider}` are frozen for a V2 rewrite and
    PRs there are closed on sight; comment on the existing issue instead and
    watch for the rewrite landing.
