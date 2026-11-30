@@ -407,9 +407,7 @@ Sign in to the App Store, then install the apps no package list carries
   set the mouse's scroll wheel direction to **Standard** in it.
 - **Logitech G HUB**: download the installer from
   <https://www.logitechg.com/innovation/g-hub.html> and run it.
-- **GLKVM**: the `.dmg` from the vendor's download page; open it and drag the
-  app to Applications.
-- **WireGuard**: App Store → search for it → **Get**.
+- **GLKVM** and **WireGuard**: App Store → search for each → **Get**.
 
 ### 15. Accounts and Full Disk Access
 

@@ -17,14 +17,10 @@ Installed from Logitech's own installers, not Homebrew:
 - Logi Options+: <https://www.logitech.com/software/logi-options-plus.html>
 - Logitech G HUB: <https://www.logitechg.com/innovation/g-hub.html>
 
-## Other vendor installers
-
-- GLKVM: the `.dmg` from the vendor's download page. It is not an App Store
-  app.
-
 ## App Store apps
 
 - WireGuard
+- GLKVM
 
 ## Xcode (MacBookProM5 and Fuji)
 
