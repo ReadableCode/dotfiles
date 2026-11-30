@@ -75,6 +75,7 @@ Not in this repo. Docs that say how the homelab is laid out and reached
 - [howto_finding_files.md](howto_finding_files.md) - Find Artifacts of Syncing Issues
 - [howto_finding_strings_vscode.md](howto_finding_strings_vscode.md) - String Replacement with VSCode
 - [howto_formatting.md](howto_formatting.md) - Formatting
+- [howto_hammerspoon.md](howto_hammerspoon.md) - Hammerspoon: hotkeys and window layouts
 - [howto_jupyterlab_cells.md](howto_jupyterlab_cells.md) - Running `# %%` cells in JupyterLab from T3 (not adopted)
 - [howto_mac_disk_cleanup.md](howto_mac_disk_cleanup.md) - Mac Disk Cleanup
 - [howto_nicegui_quasar_layers.md](howto_nicegui_quasar_layers.md) - NiceGUI 3.x and Quasar cascade layers

@@ -519,6 +519,8 @@ icon → **Preferences** shows **Launch Hammerspoon at login** ticked after the
 reload. Its config and the saved window layouts are already deployed. Layouts are saved per set of displays, so
 a Mac on the layouts entry's hosts list with the same monitors as another one
 has that one's layouts: `Ctrl+Shift+L` applies them to every desktop.
+The hotkeys, the window layout editor and how layouts work:
+[howto_hammerspoon.md](./howto_hammerspoon.md).
 
 Open Maccy once so it starts keeping clipboard history. Its default hotkey,
 `Cmd+Shift+C`, is taken by a Hammerspoon hotkey; set another in Maccy →
@@ -534,9 +536,37 @@ Hammerspoon is running on the same Mac.
 
 ### 21. Remote access
 
-For a Mac whose inventory record declares it:
-[setup_rustdesk.md](./setup_rustdesk.md), "Host setup", and
-[setup_vnc_server.md](./setup_vnc_server.md).
+RustDesk is how the phone reaches this Mac's screen, by its address and with
+no relay server in the path. It is for a Mac whose inventory record has a
+`rustdesk` block; a portable Mac has none and is a client only.
+
+1. Open RustDesk once, so it writes its config. It is installed from the app
+   lists.
+2. Install its service from the app, approving it with the account password.
+   Without the service the Mac answers only while the app is open.
+3. Run `gitpullall`, which sets the direct-connection options from the
+   inventory record, then quit and reopen RustDesk so it reads them.
+4. Open its settings: the three-dot button right of the "ID" label at the top
+   left. On the Security tab click **Unlock Security Settings** and set:
+   - Accept sessions via: **password**.
+   - Password type: **permanent password** only, then set the password. It is
+     machine-local and in no repo.
+   - Enable remote restart, terminal, TCP tunneling, recording session and
+     remote configuration modification: all off.
+   - Clipboard, on the Permissions card: on.
+5. Grant macOS permissions: System Settings → Privacy & Security → **Screen
+   Recording**, **Accessibility** and **Input Monitoring** → RustDesk on. The
+   first connection prompts for any that are missing.
+6. Check from another machine that it answers:
+
+   ```bash
+   nc -z -G 3 <this Mac's address> 21118
+   ```
+
+Why each setting, how to connect from the phone and what RustDesk does not
+cover: [setup_rustdesk.md](./setup_rustdesk.md). This Mac's own screen is
+shared in step 18; the `vnc<host>` aliases that open other machines' screens
+are in [setup_vnc_server.md](./setup_vnc_server.md).
 
 ### 22. VS Code
 
@@ -558,7 +588,48 @@ Mac that runs containers: [setup_docker.md](./setup_docker.md).
 
 ### 23. Xcode
 
-When this Mac builds for iOS or watchOS and has the internal space:
+When this Mac builds for iOS or watchOS and has about 30 GB of internal disk
+free. No app list installs Xcode: Apple allows it only as a download behind an
+Apple ID.
+
+1. Download the Xcode that matches this macOS (`sw_vers` shows the version; a
+   beta macOS needs the Xcode beta of the same number) as a `.xip` into
+   `~/Downloads`, from <https://developer.apple.com/download/all/>, signed in
+   with the Apple ID.
+2. Expand it, put it in `/Applications` and delete the archive. Expanding
+   takes a while and shows no progress. A beta expands as `Xcode-beta.app`:
+
+   ```bash
+   cd ~/Downloads
+   xip --expand Xcode_*.xip
+   mv Xcode-beta.app /Applications/
+   rm Xcode_*.xip
+   ```
+
+3. Point the toolchain at it, accept the license and install its components:
+
+   ```bash
+   sudo xcode-select -s /Applications/Xcode-beta.app/Contents/Developer
+   sudo xcodebuild -license accept
+   sudo xcodebuild -runFirstLaunch
+   xcodebuild -version
+   ```
+
+   The last line printing a version means the app is complete and selected.
+4. Download the simulator runtimes for iPhone, iPad and Apple Watch, then
+   check that an iOS and a watchOS runtime are listed:
+
+   ```bash
+   xcodebuild -downloadPlatform iOS
+   xcodebuild -downloadPlatform watchOS
+   xcrun simctl list runtimes
+   ```
+
+5. Open it (`open -a Xcode-beta`). The first launch asks two things: at
+   **Import Settings** choose **Skip**, and at **Components** choose
+   **Download & Install**, which confirms what step 4 installed.
+
+The external-SSD layout, the first project and keeping runtimes pruned:
 [setup_xcode_beta.md](./setup_xcode_beta.md).
 
 ### 24. Complete its inventory record
@@ -661,303 +732,6 @@ CGCompleteDisplayConfiguration(cfg, .permanently)
 
 Note for any log work on this machine: inside a non-interactive zsh a bare
 `log` is the zsh builtin and returns nothing; use `/usr/bin/log show`.
-
-## How Hammerspoon is set up
-
-Current hotkeys defined in `application_configs/hammerspoon/init.lua`:
-
-| Hotkey | Action |
-| -------- | -------- |
-| `Cmd+Shift+C` | Copy selection, open as Google Sheets URL |
-| `Cmd+Shift+F` | Copy selection, open as Google Drive folder URL |
-| `Cmd+Shift+V` | Paste as plain text (strips formatting) |
-| `Ctrl+Shift+T` | Open front Finder window in Terminal |
-| `Ctrl+Shift+L` | Apply saved layouts to every desktop in sequence |
-| `Ctrl+Shift+H` | Show the hotkey cheatsheet |
-
-The open-by-ID keys use Cmd because they are a modified copy (`Cmd+C`), the Mac
-form of the AutoHotkey `Ctrl+Shift+C` / `Ctrl+Shift+F`. As global hotkeys they
-take `Cmd+Shift+F` (VS Code find in files) and `Cmd+Shift+C` (Chrome inspect,
-Maccy's default) away from every app.
-
-Only applying everything has a window-layout key. The rest are commented out in
-the Bindings section of `init.lua` (uncomment the line and its `hotkeyRef` row to
-put one back) and stay reachable another way:
-
-| Former hotkey | Action | Route now |
-| -------- | -------- | -------- |
-| `Ctrl+Shift+A` | Apply the saved layout to this desktop only | `hs -c "wl.applyHere()"` |
-| `Ctrl+Shift+S` | Recapture **all** windows on this desktop | `/snapshot`, editor button |
-| `Ctrl+Shift+W` | Recapture **only the focused app's** window(s) | `/snapshotApp`, editor button |
-| `Ctrl+Shift+E` | Open the visual layout editor | <http://localhost:21212/editor> |
-| `Ctrl+Shift+P` | Enforce every app's desktop assignment | `/fixAssign?force=1&dock=1` |
-| `Ctrl+Shift+G` | Send visible windows to the desktop they belong on | `/gather` |
-
-### Window layouts (per desktop)
-
-Saved layouts live in `application_configs/hammerspoon/window_layouts.json`.
-Because `init.lua` is symlinked from the repo, Hammerspoon follows the link and
-writes that JSON back into the repo, so it can be committed. The desktop number
-is detected automatically — you are only prompted if detection fails.
-
-Layouts anchor on screen *orientation* (portrait vs landscape) rather than
-display IDs, so they survive the KVM re-enumerating the monitors.
-
-Window positions are kept per display set, under `"displays"`, named after the
-screens attached (their names sorted and joined with ` + `). A Mac uses the set
-that matches its screens right now, so the same MacBook gets the desk positions
-on the desk monitors and leaves positions alone on its own display. Which
-desktop a window lives on does not depend on the screens, so `"assign"` sits at
-the top of the file and a window's desktop is read from every display set's
-entries. On screens with no saved set, Ctrl+Shift+L still re-pins All Desktops
-apps, sends windows to their desktops and walks every desktop (which clears the
-windows-not-coming-to-front bug), then shows "Desktops sorted, no window layout
-for <screens>" instead of positioning anything. To give a screen set positions,
-arrange the windows and snapshot: that starts its own entry. A layout entry for
-a screen orientation that is not attached is skipped rather than moved onto
-another screen.
-
-#### Assignment and position are separate
-
-*Which desktop* an app lives on and *where on the screen* it sits are different
-questions, so they are different config, and either can exist without the other:
-
-| | Where it lives in the JSON | What it means |
-| --- | --------------------------- | --------------- |
-| assignment | top-level `"assign": {"Mail": "all", "Microsoft Edge": 3}`, shared by every display set | Which desktop the app's windows belong on. This is the Dock's Options → Assign To setting, which the config enforces. |
-| rectangle | `"all"` for all-desktops apps, `"1"`/`"2"`/`"3"` otherwise | Where the window sits. |
-| title match | `"match"` on a rectangle | *Which window* of that app the rectangle is for. |
-
-So `"Microsoft Edge": 3` with no rectangle is "keep Edge on desktop 3, I don't
-care where it sits". VS Code is the mirror image: three rectangles, no
-assignment, because it is three separate windows.
-
-An All Desktops app has **one** window that shows up everywhere, so it cannot be
-in two places at once — a per-desktop rectangle for it is a lie waiting to drift.
-Those windows live in `"all"` and are drawn on every tab of the editor, and the
-assignment is what decides which side a captured window lands on.
-
-An app with neither is simply not managed: apply never touches it. Un-configuring
-an app means dropping both, which the editor's **Remove app…** does in one go.
-
-#### Telling one window of an app from another
-
-The Dock can only assign a whole app to a desktop, which is no help for VS Code:
-it wants a different window on each. So a rectangle may carry `"match"`, a
-substring of the window title:
-
-```json
-{ "app": "Code", "match": "envy (Workspace)", "screen": "landscape", ... }
-```
-
-Titles change as you switch files, so match the stable tail — VS Code puts the
-workspace there (`envy (Workspace)`, or a remote machine's hostname) and
-Chrome puts the profile there (`Jason (Personal)` on desktop 1, a work
-profile on desktop 2). Because those matches name real hostnames and client
-Chrome profiles, `window_layouts.json` is private: dotfiles carries only a
-gitignored symlink and the data deploys from personal_credentials
-(entry `hammerspoon_window_layouts`).
-
-An entry may also **omit `unit` entirely**:
-
-```json
-{ "app": "Google Chrome", "match": "Jason (Personal)", "screen": "landscape" }
-```
-
-That says "this window belongs on this desktop, don't manage where it sits" — the
-per-window version of an assignment, and the only way to say it for an app whose
-windows want different desktops. Gather uses those entries; apply ignores them.
-In the editor they appear under "Desktop N, not positioned", and the
-**Stop positioning** / **Give it a rectangle** button moves an entry between the
-two states.
-
-A match beats the screen when apply hands windows out, and recapture refills a
-matched slot from the window it names rather than whichever one came up first —
-otherwise a recapture would swap two VS Code windows' rectangles. The editor
-warns when an app has rectangles on more than one desktop and no match, since
-that is the case nothing can resolve.
-
-**Capture is split in two**, because recapturing everything after nudging one
-window is how a half-arranged desktop overwrites good entries:
-
-- `/snapshot` — recapture every window on this desktop.
-- `/snapshotApp` — recapture only the focused app, leaving the rest of that
-  desktop's saved entries untouched. This is the one to use after moving a
-  single window. An app with two saved windows (GLKVM) keeps both slots, matched
-  in order.
-
-Both **merge** rather than replace. A saved entry carries things no capture can
-reconstruct — its title match, and whether it is positioned at all — so
-rebuilding the list from the screen would silently delete them. Merging also
-means closing an app does not delete its layout. Windows on screen with no entry
-are still added.
-
-**Apply** with `Ctrl+Shift+L`, which walks every desktop in turn and gathers
-first (see below). `wl.applyHere()` does the same for this desktop only.
-
-#### Getting windows onto the right desktop after a restart
-
-VS Code reopens every window on one desktop at login. **Gather** (`/gather`)
-sends each window visible from here to the desktop the config names, working it
-out from the app's assignment, then from a rectangle whose title match fits the
-window, then — if the app has rectangles on exactly one desktop — that one.
-Anything ambiguous is left alone. `Ctrl+Shift+L` gathers on every desktop first
-and lays everything out second, so a window that arrives somewhere already
-processed still gets positioned.
-
-The move itself is a hand gesture, not an API call. `hs.spaces.moveWindowToSpace`
-is the obvious route and it is a lie on this macOS: it returns `true` and the
-window does not move (verified — `windowSpaces` reports the same space before and
-after). What does work is what a person does: macOS carries a window that is
-mid-drag when you press its "switch to desktop N" shortcut, so `wl.dragToDesktop`
-grabs the title bar, holds, switches, and lets go. It grabs 30% across to stay
-clear of the traffic lights and of whatever an app puts in the middle of its
-title bar.
-
-#### Visual editor
-
-`window_layout_editor.html` lives at <http://localhost:21212/editor>, served by
-Hammerspoon's own local HTTP server. It draws both monitors at their true proportions and lets you drag and resize
-the saved rectangles instead of editing fractions by hand:
-
-- Solid blue outlines are this desktop's windows; dashed purple ones marked `∀`
-  are the all-desktops windows, drawn on every tab — drag one and it moves on all
-  of them, because it is one window.
-- Drag to move, corner/edge handles to resize; shift-click for multi-select.
-- Windows snap to screen edges, a chosen grid (halves … twelfths), and the edges
-  and centres of the other windows, with guides showing what caught. Hold
-  <kbd>alt</kbd> while dragging to ignore snapping.
-- **Scope** buttons move the selected app between all-desktops and this-desktop.
-  They only ever re-file a rectangle the app already has; the **Add** buttons are
-  what create one.
-- **Match…** copies the selected rectangle onto any other entries you tick,
-  including ones on other desktops. The entry list only shows one desktop at a
-  time, so this is the way to give Slack on desktop 2 and Teams on desktop 3 the
-  same slot as Messages on desktop 1.
-- The **Desktop assignment** panel is a row per app with a dropdown, listing apps
-  whether or not they have a rectangle. Apps assigned with no rectangle also show
-  up in the entry list under "Assigned, no rectangle", so they cannot get lost.
-- Removing config: hover any row in the entry list for an `×` that deletes that
-  one rectangle, or use **Remove app…** to drop every rectangle the app has on
-  every desktop. That one confirms first, spelling out exactly what it deletes.
-  It leaves the All Desktops pin alone — drop that with the app's chip.
-- Every button carries a hover tooltip spelling out exactly what it rewrites —
-  the two recapture buttons name the desktop and say what gets lost.
-- Alignment tools for the selection: align, distribute, equal size, close gaps,
-  and **stack &amp; fill**, which divides the screen among the selected windows in
-  their current order — the fast way to tidy the vertical monitor.
-- Arrow keys nudge, alt+arrows resize, `⌘S` saves.
-- "Ghost live windows" overlays where the windows actually are right now, so you
-  can see saved-versus-actual before applying.
-- Recapture-all and recapture-this-app are buttons too, and they only light up
-  on the desktop you are standing on.
-
-Saves are written by a fixed-key-order encoder, so editing one window produces
-one window's worth of git diff rather than reshuffling the whole file.
-
-The same server backs the Stream Deck keys (Website action, "GET request in
-background"): `/applyLayouts`, `/apply?space=N`, `/snapshot`, `/snapshotApp`,
-`/gather`, `/pull`, `/fixAssign` (`?force=1&dock=1` for enforce all),
-`/learnAssign`, `/reload`. It binds to localhost only.
-
-#### One screen: pulling windows onto one desktop
-
-With the landscape monitor on the KVM's other machine, the windows that
-normally share the portrait slot across desktops are wanted side by side on
-one desktop. The top-level `"pull"` names the desktop to gather on and the
-windows to bring, each with the desktop it is taken from (`"from"`) and its
-rectangle there. `/pull` (the Stream Deck's Desk folder, "One Screen") walks
-the desktops, drags each named window onto the pull desktop, applies the
-attached display set's layout for that desktop, places the pulled windows over
-it and leaves you standing there. It is not tied to a display set, since its
-rectangles are all on the portrait screen, so it works before or after the
-KVM switch.
-
-An entry's optional `"press"` names a button inside the window to click once
-it is placed, by its accessibility label: `"Calendar"` switches the Outlook
-web app off Mail. It is a real click at the button's centre, since Outlook
-reports AXPress as done and stays put. Pressing One Screen again reuses the
-windows already pulled rather than looking for more.
-
-`"from"` picks the window instead of a title match because Chrome web apps
-report no window title, so a personal and a work calendar window of the same
-web app differ only by desktop. Each pulled window is remembered (in
-`hs.settings`, so a reload keeps it) with the desktop it came from, and gather
-sends it back there ahead of every other rule: `Ctrl+Shift+L` undoes a pull.
-
-#### Enforcing assignments
-
-Two things go wrong. An app pinned to All Desktops still *shows* the checkmark in
-its Dock menu but stops following you between desktops (typically after a KVM
-flip); and an app that belongs on one desktop drifts onto another. Both are
-repaired from `"assign"`, which must name each app exactly as macOS does
-(`T3 Code (Beta)`, not an older channel's name) or it is skipped.
-
-A third failure is a long-standing macOS bug, not drift: on desktop 1, usually
-after a display reconnect, every All Desktops window gets stuck above every
-single-desktop window, so clicking Mail or Calendar activates it without
-bringing it forward. Re-pinning frees one app at a time; switching to another
-desktop and back (`Ctrl+2`, `Ctrl+1`) clears it at once, and so does the
-`Ctrl+Shift+L` walk.
-
-Detection needs no menus: `hs.spaces.windowSpaces()` reports every space a window
-is on, and `wl.spaceIndex()` maps space IDs to desktop numbers, so "on every
-desktop" and "on exactly desktop N" are directly observable. A mismatch with
-`"assign"` is the bug.
-
-The repairs drive the Dock's own right-click menu (Options → All Desktops / This
-Desktop / None), readable and pressable without ever being rendered:
-
-- **Fix drift** shoves misplaced windows onto their desktop and runs the
-  un-assign / re-assign cycle on any stale All Desktops app. No desktop
-  switching, so this is what runs automatically five seconds after a display
-  change and again before `Ctrl+Shift+L`.
-- **Enforce all** (`/fixAssign?force=1&dock=1`) also writes the numbered
-  assignments. macOS resolves "This Desktop" against wherever you are standing,
-  so this visits each desktop in turn and comes back. Every step is traced to the Hammerspoon console
-  with a `[wl]` prefix.
-- **Learn** records where each open app currently lives as its intended
-  assignment. It merges rather than replaces, so apps that happen to be closed
-  keep whatever they had.
-
-### Switching desktops programmatically
-
-With "Displays have separate Spaces" off, the only reliable way to switch
-desktops from Hammerspoon is `hs.eventtap.keyStroke({"ctrl"}, "<n>", 0)`, the
-system "Switch to Desktop N" hotkey. ctrl+arrow keystrokes are not honored and
-`hs.spaces.gotoSpace` fails with "no display with specified id found" because
-the Dock's Mission Control AX element is empty on this macOS. The `hs.spaces`
-read APIs work. AX cannot see windows on inactive spaces, so each desktop must
-be visible when its layout is applied; that is why init.lua walks desktops
-with ctrl+N. Hammerspoon has `hs.ipc` on and a `wl` global, so the running
-instance can be driven from a shell (`hs -c "wl.applyAll()"`); reload with
-`killall Hammerspoon && open -g -a Hammerspoon`. From a script or an agent
-close stdin (`hs -c "..." </dev/null`) or feed the code on stdin
-(`hs -s <<'EOF'`): when stdin is a pipe the client runs the `-c` command and
-then keeps reading the pipe for more code until it closes, so an inherited
-pipe that never closes looks like a hang while the command has already run.
-Stream Deck's Website action
-drops custom URL schemes; its "GET request in background" mode is what reaches
-the loopback trigger server.
-
-### Moving a window to another desktop
-
-`hs.spaces.moveWindowToSpace` returns true and does nothing on this macOS, so
-init.lua drags the window by its header while pressing ctrl+N. The grab point
-is read from the window's accessibility tree each time: the widest strip of the
-top 44px with no control in it, because a press on a control (Slack's search
-box) focuses the control and the window stays put, and apps move their
-controls between releases, so a fixed grab point stops working. A
-control-free point is not always draggable either: Teams marks only part of
-its header as the window's drag region, so each candidate (the gaps, the fixed
-spots, then every 60px across) is first tested with a small drag in place, and
-only a point that lifts the window is used for the move. Before pressing
-it checks what is under the cursor and skips a point that belongs to another
-window, since a stranded window can share its rectangle with the one that
-belongs there. The console line per attempt names the point and what it
-landed on, e.g. `drag Slack -> desktop 2 at gap 739-919 (x+829, on Slack
-AXToolbar History Navigation): ok`; `wl.grabPoints(win)` prints the candidates
-without dragging.
 
 ## Chrome web apps: one shim per site
 

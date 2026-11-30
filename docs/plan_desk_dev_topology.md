@@ -50,7 +50,7 @@ Remote access to the two desk Macs:
   it: macOS rejects MST fan-out and KVM EDID re-training, which is what breaks
   a MacBook's second monitor behind a dock on a KVM.
 - Window layouts are saved per set of displays, so Fuji uses the layouts saved
-  for these monitors (`docs/setup_mac_workstation.md`, "Window layouts").
+  for these monitors (`docs/howto_hammerspoon.md`, "Window layouts").
 
 ## What sets the load
 
