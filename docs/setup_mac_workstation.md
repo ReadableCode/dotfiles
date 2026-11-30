@@ -35,15 +35,15 @@ Mac finds itself in the repos on its first deploy.
 
 ## On the new Mac
 
-The order is by what each step unlocks: a usable keyboard and mouse, a way in
-for a machine that is already set up, the repos, the password manager, every
-sign-in, then the rest.
+The order is by what each step needs: a usable keyboard and mouse, a way in
+for a machine that is already set up, the repos and the apps they install, the
+password manager, the browsers, every sign-in, then the rest.
 
 ### 1. Keyboard and mouse
 
 **Mouse wheel direction.** System Settings → Mouse → turn off **Natural
 scrolling**. Logi Options+ can hold the wheel direction per mouse (Standard),
-but it is installed in step 13; until then this is the switch.
+but it is installed in step 14; until then this is the switch.
 
 **Stop the "identify your keyboard" window.** macOS keeps each keyboard's type
 in `/Library/Preferences/com.apple.keyboardtype.plist`, keyed by product and
@@ -142,11 +142,11 @@ ssh-keygen -t rsa -b 4096
 cat ~/.ssh/id_rsa.pub
 ```
 
-Register the public key (the line `cat` printed) in two places. Neither needs
-a sign-in on the new Mac:
+Register the public key (the line `cat` printed) in two places:
 
-- **GitHub**, in a browser that is already signed in on any machine: profile
-  picture → Settings → SSH and GPG keys → New SSH key, paste it.
+- **GitHub**, in a browser that is signed in to it: profile picture →
+  Settings → SSH and GPG keys → New SSH key, paste it. No browser is set up on
+  this Mac yet, so use another machine's, or sign in with Safari here.
 - **`~/.ssh/authorized_keys` on each machine that hosts a credentials repo**,
   from the set-up machine, once per host:
 
@@ -156,26 +156,6 @@ a sign-in on the new Mac:
 
   Those hosts and the clone URLs are in `notes/cloning_credentials_repos.md`
   in the personal credentials repo.
-
-**Keys a context names for its own repos.** A context whose repos do not use
-the machine's default key names the key they use as `ssh_key:` in its
-`<context>_repos.yaml`. List them on the set-up machine:
-
-```bash
-grep -h 'ssh_key: ~' ~/GitHub/*_credentials/*_repos.yaml
-```
-
-Make each one on the new Mac at the same path, pressing Enter for no
-passphrase, and register its `.pub` with that context's git host, signed in as
-the account that context uses:
-
-```bash
-ssh-keygen -t rsa -b 4096 -f ~/.ssh/<key name>
-cat ~/.ssh/<key name>.pub
-```
-
-Until a context's key exists and is registered, that context's repos fail to
-clone. `gitpullall` clones them once it is.
 
 ### 7. Let apps reach the LAN
 
@@ -219,7 +199,9 @@ What it does, in order:
 4. Clones each credentials repo passed with `--credentials`. This is where
    they are cloned: nothing has to be cloned before this step. It needs the
    Mac's key on the machines that host them, which is step 6.
-5. Clones every repo those credentials repos list for this Mac.
+5. Clones every repo those credentials repos list for this Mac. The repos of
+   a context that uses a key of its own fail to clone here, because that key
+   needs a browser to register it. Step 12 makes those keys and clones them.
 6. Syncs each repo's Python environment.
 7. Deploys the configs: every link the manifests give this Mac. A few entries
    are root-owned system files, and the deploy asks for the sudo password
@@ -235,7 +217,7 @@ It is idempotent, so run it again any time: it changes nothing that is already
 right.
 
 It does not change macOS settings, sign in to anything, or install the apps of
-step 13 or Xcode.
+step 14 or Xcode.
 
 ### 9. Open a new terminal and check
 
@@ -252,30 +234,95 @@ It reports anything still behind or undeployed and changes nothing.
 Open Bitwarden and sign in before anything else: every sign-in below takes its
 password from it.
 
-### 11. Tailscale
+### 11. Browsers
+
+Bootstrap installed the browsers. Set up every profile now, because the steps
+after this one sign in to things in them.
+
+**Chrome.** Open it, choose **Sign in** with the first account and turn on
+sync, which brings that account's bookmarks and extensions. Sign in to the
+password manager's extension when it appears. For each further account, click
+the profile picture at the top right → **Add** → **Sign in**, and turn on sync
+there too.
+
+**Edge**, when a context uses it: the same, through the profile picture →
+**Add profile**.
+
+**Name and folder of each profile.** Both have to match the other machines:
+
+- The name (profile picture → the pencil). Saved window layouts find a browser
+  window by its profile name.
+- The folder (`Default`, `Profile 1`, `Profile 2`, ...). Tools open a page in a
+  profile by its folder. A browser gives the first profile `Default` and each
+  new one the next number, and never reuses the number of a deleted profile.
+  To skip a number, add an empty profile and delete it again. `chrome://version`
+  and `edge://version` show the folder of the profile you are in, under
+  Profile Path.
+
+Which account goes in which browser, under which name and folder, is in
+`notes/browser_profiles.md` in the personal credentials repo.
+
+**Web apps.** Sync lists a profile's web apps but does not install them on
+this Mac: in each profile open `chrome://apps`, right-click each app,
+**Install**. For an app more than one profile uses, in each further profile
+open `chrome://apps`, right-click the app, **Create shortcuts...**, then fully
+quit the app and relaunch it from the Dock, which gives it a profile switcher.
+
+### 12. Make the keys its contexts name for their own repos
+
+A context whose repos do not use the machine's default key names the key they
+use as `ssh_key:` in its `<context>_repos.yaml`. Bootstrap could not clone
+those repos, because their keys did not exist yet.
+
+1. List the keys:
+
+   ```bash
+   grep -h 'ssh_key: ~' ~/GitHub/*_credentials/*_repos.yaml
+   ```
+
+2. Make each one at the path the list shows. Press Enter twice for no
+   passphrase:
+
+   ```bash
+   ssh-keygen -t rsa -b 4096 -f ~/.ssh/<key name>
+   cat ~/.ssh/<key name>.pub
+   ```
+
+3. Register each public key with that context's git host, in the browser
+   profile of that context from step 11:
+   - GitHub: profile picture → Settings → SSH and GPG keys → New SSH key. If
+     the organization signs in through single sign-on, then click **Configure
+     SSO** beside the new key and authorize it for the organization.
+   - Bitbucket: the gear → Personal Bitbucket settings → SSH keys → Add key.
+   - Any other host has the same setting under the account's SSH keys.
+4. Test each one. The host greets the account by name:
+
+   ```bash
+   ssh -i ~/.ssh/<key name> -o IdentitiesOnly=yes -T git@github.com
+   ssh -i ~/.ssh/<key name> -o IdentitiesOnly=yes -T git@bitbucket.org
+   ```
+
+5. Clone those contexts' repos and deploy what rides on them:
+
+   ```bash
+   gitpullall
+   ```
+
+### 13. Tailscale
 
 Open Tailscale and sign in. A Mac whose inventory record has a
 `tailscale.advertise_routes` list becomes a subnet router on its next
 `gitpullall`; approving the route is in
 [setup_tailscale.md](./setup_tailscale.md).
 
-### 12. Chrome
-
-Open Chrome and sign in to each profile. Sync lists a profile's web apps but
-does not install them on this Mac: in each profile open `chrome://apps`,
-right-click each app, **Install**. For an app more than one profile uses, in
-each further profile open `chrome://apps`, right-click the app, **Create
-shortcuts...**, then fully quit the app and relaunch it from the Dock, which
-gives it a profile switcher.
-
-### 13. Apps a package list cannot install
+### 14. Apps a package list cannot install
 
 Sign in to the App Store, then install what
 [mac_apps_non_brew.md](../app_lists/mac_apps_non_brew.md) lists: the Logitech
 installers and the App Store apps. In Logi Options+, set the mouse's scroll
 wheel direction to **Standard**.
 
-### 14. Accounts and Full Disk Access
+### 15. Accounts and Full Disk Access
 
 System Settings → Internet Accounts: add each account the contexts'
 `<context>_macaccounts.yaml` files list, with **Mail** and **Calendars** on.
@@ -295,7 +342,7 @@ cd ~/GitHub/dotfiles && uv run python src/shortcuts_export.py --sign application
 Double-click the file and choose Add Shortcut. Keep the name exactly
 `Add Reminder`. What each permission is for: [setup_mac_mcp.md](./setup_mac_mcp.md).
 
-### 15. T3 Code and Claude
+### 16. T3 Code and Claude
 
 Open T3 Code once so it creates `~/.t3/userdata/`, quit it, copy the recorded
 settings in, and open it again:
@@ -314,7 +361,7 @@ disables `/remote-control`, which is how the mobile app reaches a session.
 Signing in, providers and GitHub:
 [setup_t3_code.md](./setup_t3_code.md), "New-Mac setup checklist".
 
-### 16. System settings
+### 17. System settings
 
 **Displays**: More Space.
 
@@ -401,7 +448,7 @@ visible:
 defaults write com.apple.finder AppleShowAllFiles -bool true && killall Finder
 ```
 
-### 17. Screen sharing
+### 18. Screen sharing
 
 A desktop only. A portable Mac keeps Remote Management and Screen Sharing off
 and carries `"vnc_server": false` in the inventory.
@@ -422,7 +469,7 @@ from the next `gitpullall`, which asks for the sudo password once. It keeps
 the Mac unlocked after a Screen Sharing disconnect and puts a viewer holding
 only the VNC password straight on the console session.
 
-### 18. Hammerspoon and Maccy
+### 19. Hammerspoon and Maccy
 
 Open Hammerspoon from `/Applications`; it lives in the menu bar. Click its
 icon → **Reload Config**, and grant it Accessibility when prompted (System
@@ -435,43 +482,56 @@ Open Maccy once so it starts keeping clipboard history. Its default hotkey,
 `Cmd+Shift+C`, is taken by a Hammerspoon hotkey; set another in Maccy →
 Preferences to open it from the keyboard.
 
-### 19. Stream Deck
+### 20. Stream Deck
 
-When the deck is plugged into this Mac. The app is installed from the app
-lists; its profiles are not deployed, because the app rewrites them on every
-key edit. Before opening the app for the first time, copy the recorded
-profiles into place:
+When the deck is plugged into this Mac. The app's profiles are not deployed,
+because the app rewrites them on every key edit; a record of them is kept in
+the personal credentials repo. Bootstrap's install starts the app, so it
+already has a default profile of its own. Quit it from its menu bar icon, then
+swap the recorded profiles in and open it again:
 
 ```bash
-mkdir -p ~/Library/Application\ Support/com.elgato.StreamDeck
-cp -R ~/GitHub/personal_credentials/streamdeck/ProfilesV3 ~/Library/Application\ Support/com.elgato.StreamDeck/
+cd ~/Library/Application\ Support/com.elgato.StreamDeck
+mv ProfilesV3 ProfilesV3.default
+cp -R ~/GitHub/personal_credentials/streamdeck/ProfilesV3 .
+open -a "Elgato Stream Deck"
 ```
 
-Then plug the deck in and open the app. If the app has already run, quit it
-from its menu bar icon and move its own `ProfilesV3` folder aside before the
-copy. The keys that move windows call Hammerspoon's local server, so they work
-once Hammerspoon is running on the same Mac.
+Do this before the next `gitpullall` on the Mac that keeps the record: a
+deploy that runs while the app holds only its default profile writes that
+profile over the record. The keys that move windows call Hammerspoon's local
+server, so they work once Hammerspoon is running on the same Mac.
 
-### 20. Remote access
+### 21. Remote access
 
 For a Mac whose inventory record declares it:
 [setup_rustdesk.md](./setup_rustdesk.md), "Host setup", and
 [setup_vnc_server.md](./setup_vnc_server.md).
 
-### 21. VS Code
+### 22. VS Code
 
-Open this Mac's workspace, `~/GitHub/<name>.code-workspace`, and each
-one-context workspace beside it (`<name>-<context>.code-workspace`).
+Open this Mac's workspace from Terminal, and each one-context workspace beside
+it (`<name>-<context>.code-workspace`) the same way:
+
+```bash
+code ~/GitHub/<name>.code-workspace
+```
+
+Those files are links into the credentials repos, and the folders inside them
+are paths relative to `~/GitHub`. VS Code has to open the link itself. Opened
+as the real file inside a credentials repo, every folder in the workspace is
+broken. The window title tells which one is open: `<name> (Workspace)` is the
+link, `workspace.<name> (Workspace)` is the real file.
 Extensions and sign-in: [setup_vscode.md](./setup_vscode.md). Python comes
 from uv, which bootstrap installed ([setup_python.md](./setup_python.md)). A
 Mac that runs containers: [setup_docker.md](./setup_docker.md).
 
-### 22. Xcode
+### 23. Xcode
 
 When this Mac builds for iOS or watchOS and has the internal space:
 [setup_xcode_beta.md](./setup_xcode_beta.md).
 
-### 23. Complete its inventory record
+### 24. Complete its inventory record
 
 ```bash
 python3 ~/GitHub/dotfiles/src/host_facts.py
@@ -480,7 +540,7 @@ python3 ~/GitHub/dotfiles/src/host_facts.py
 Copy the hardware facts it prints into the Mac's inventory record, then commit
 and push from the credentials repo.
 
-### 24. Check
+### 25. Check
 
 `gitpullall --check` on this Mac reports nothing to do, and from another
 machine its ssh alias connects.
