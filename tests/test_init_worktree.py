@@ -190,6 +190,42 @@ def test_existing_different_file_is_a_conflict_and_left_alone(repos):
         assert file_handle.read() == "MINE=1\n"
 
 
+def moved_settings_entry(repo_parent, main, worktree):
+    """Mirror the settings link, then move its source the way a deploy relink would."""
+    entry = [e for e in init_worktree.local_only_entries(main) if e[0].endswith("settings.local.json")][0]
+    init_worktree.mirror_entry(entry, worktree)
+    moved = os.path.join(repo_parent, "acme_dev", "settings.local.json")
+    write(moved, "{}\n")
+    os.remove(entry[2])
+    link = os.path.join(main, ".claude", "settings.local.json")
+    os.remove(link)
+    os.symlink(moved, link)
+    return [e for e in init_worktree.local_only_entries(main) if e[0] == entry[0]][0], moved
+
+
+def test_a_link_left_dangling_by_a_moved_source_is_relinked(repos):
+    repo_parent, main, worktree = repos
+    entry, moved = moved_settings_entry(repo_parent, main, worktree)
+    dest = os.path.join(worktree, ".claude", "settings.local.json")
+    assert init_worktree.mirror_entry(entry, worktree, dry_run=True) == "would relink"
+    assert not os.path.exists(dest)
+    assert init_worktree.mirror_entry(entry, worktree) == "relinked"
+    assert os.path.realpath(dest) == os.path.realpath(moved)
+    assert init_worktree.mirror_entry(entry, worktree) == "ok"
+
+
+def test_a_live_link_to_somewhere_else_is_still_a_conflict(repos):
+    repo_parent, main, worktree = repos
+    entry, _ = moved_settings_entry(repo_parent, main, worktree)
+    dest = os.path.join(worktree, ".claude", "settings.local.json")
+    mine = os.path.join(repo_parent, "mine.json")
+    write(mine, "{}\n")
+    os.remove(dest)
+    os.symlink(mine, dest)
+    assert init_worktree.mirror_entry(entry, worktree) == "conflict"
+    assert os.readlink(dest) == mine
+
+
 def test_plain_file_env_is_copied(repos):
     _, main, worktree = repos
     os.remove(os.path.join(main, ".env"))

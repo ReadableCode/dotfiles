@@ -70,6 +70,9 @@ ticket is created only relabels the workspace entry):
    sibling credentials repo, which would dangle from two directories away). A
    plain-file `.env` is copied. Existing paths are never overwritten: a
    different file or target is reported as `conflict` and left alone (exit 1).
+   The one exception is a link whose target no longer exists (the main
+   checkout's link moved to a new source since the worktree was set up): it
+   holds nothing, so it is pointed at the new target and reported `relinked`.
    Remaining gitignored top-level files (OAuth tokens, `.pem` keys, reports)
    are printed as `not mirrored` — carry those by hand if the task needs them.
 2. **VS Code workspace** — inserts the folder entry into each of this host's

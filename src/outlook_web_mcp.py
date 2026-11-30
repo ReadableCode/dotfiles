@@ -33,9 +33,9 @@ inside a browser profile on this Mac. Each call runs in that tab and calls the
 Outlook REST API with the page's own sign-in, so it reaches exactly what the
 web page does, live from the server, with no app registration of its own.
 
-Which mailbox this instance reaches comes from <context>_outlookweb.yaml in the
-context's credentials repo; list_accounts shows it and whether the tab is
-signed in. With no Outlook tab open, one is opened in the configured profile.
+Which mailbox this instance reaches comes from <context>_outlookweb.yaml in one
+of the repos cloned beside dotfiles; list_accounts shows it and whether the tab
+is signed in. With no Outlook tab open, one is opened in the configured profile.
 
 Mail is read-only. Calendar writes are your own events only: create on any
 writable calendar (busy, no attendees, no reminder, so nothing is sent), update
@@ -56,7 +56,7 @@ def _accounts():
         raise ValueError("this server must be started with --context")
     path = otools.config_path(CREDENTIALS_ROOT, _context)
     if not path:
-        raise ValueError(f"no {_context}_{otools.CONFIG_KIND}.yaml in the {_context} credentials repo")
+        raise ValueError(f"no {_context}_{otools.CONFIG_KIND}.yaml in any repo cloned beside dotfiles")
     return otools.load_accounts(path)
 
 

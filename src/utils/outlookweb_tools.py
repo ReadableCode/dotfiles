@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 import yaml
 
-from utils.inventory_tools import credentials_context, find_credentials_dirs
+from utils.inventory_tools import find_overlay_dirs
 
 # %%
 # Variables #
@@ -66,12 +66,25 @@ PAGE_SIZE = 100
 
 
 def config_path(credentials_root, context):
-    """The pinned context's ``<context>_outlookweb.yaml``, or None when it has none."""
-    for credentials_dir in find_credentials_dirs(credentials_root):
-        if credentials_context(credentials_dir) == context:
-            path = os.path.join(credentials_dir, f"{context}_{CONFIG_KIND}.yaml")
-            return path if os.path.exists(path) else None
-    return None
+    """
+    The pinned context's ``<context>_outlookweb.yaml``, or None when it has none.
+
+    Looked for at the root of every overlay repo cloned here (find_overlay_dirs:
+    each ``*_credentials`` repo plus any sibling that opts in with an overlay
+    file of its own), not only the context's credentials repo, so a context
+    whose credentials repo also travels to machines that must not carry this
+    file can keep it in a repo cloned only where the server runs. The filename
+    names the context, so one copy is the rule and two are an error.
+    """
+    name = f"{context}_{CONFIG_KIND}.yaml"
+    found = [
+        os.path.join(overlay_dir, name)
+        for overlay_dir in find_overlay_dirs(credentials_root)
+        if os.path.exists(os.path.join(overlay_dir, name))
+    ]
+    if len(found) > 1:
+        raise ValueError(f"{name} is in more than one repo: {', '.join(found)}")
+    return found[0] if found else None
 
 
 def load_accounts(path):

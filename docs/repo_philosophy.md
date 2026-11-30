@@ -82,9 +82,10 @@ agent tooling and declares its own overlay manifest (the opt-in form, see
 | Category | Home |
 |---|---|
 | Secrets: `.env`, tokens, keys, certs, OAuth tokens, gmail filters | `<context>_credentials` |
-| Context declarations: `<context>_hosts.json`, `_repos.yaml`, `_mcp_servers.yaml`, `_statusboard.yaml`, `_calendarboard.yaml`, `_googlemail.yaml`, `_googledrive.yaml` | `<context>_credentials` |
+| Context declarations: `<context>_hosts.json`, `_repos.yaml`, `_statusboard.yaml`, `_calendarboard.yaml`, `_googlemail.yaml`, `_googledrive.yaml` | `<context>_credentials` |
+| Agent-facing declarations: `_mcp_servers.yaml`, `_outlookweb.yaml` | `<context>_credentials`; `<context>_dev` instead (as `<context>_dev_mcp_servers.yaml` and `<context>_outlookweb.yaml`, `env_file` pointing back across) when the credentials repo also reaches machines that must carry nothing agent-related |
 | App payloads: `configuration.json`, workspaces, shell / PowerShell / ssh fragments, editor settings, git hooks that name no agent | `<context>_credentials` |
-| Working notes that become a repo's `CLAUDE.md` | `<context>_credentials` under a **neutral filename**; the dev overlay supplies the destination name |
+| Working notes that become a repo's `CLAUDE.md` | `<context>_credentials` under a **neutral filename**, the dev overlay supplying the destination name; `<context>_dev/claude/working_notes/` when the credentials repo also reaches machines that must carry nothing agent-related |
 | Agent tooling: slash commands, skills, project allow lists, user-level Claude settings and `CLAUDE.md`, T3 Code settings, the per-repo `.mcp.json` manifest entry | `<context>_dev` (`personal_dev` for the personal context) |
 | App-owned commands (a personal app's `.claude/commands/`) | the app repo; the context overlay links them |
 | Agent notes for a personal repo that does not advertise agent use | `personal_dev/claude/repo_notes/<repo>.md`, deployed as a gitignored `CLAUDE.md` link |

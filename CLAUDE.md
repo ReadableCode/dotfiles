@@ -125,8 +125,9 @@ is the one-paragraph orientation so an agent knows which file to open.
   for a tenant that blocks consent once the account is no longer in Mail.app.
   Runs JavaScript in the tab over AppleScript and calls the Outlook REST API
   with the page's own token, which never leaves the browser. Same tool names
-  as the mac server's mail and calendar tools. Each credentials repo declares
-  `<context>_outlook_web` and names the account in `<context>_outlookweb.yaml`.
+  as the mac server's mail and calendar tools. Each context declares
+  `<context>_outlook_web` and names the account in `<context>_outlookweb.yaml`,
+  found in its credentials repo or in an overlay repo cloned beside it.
   Code in `src/utils/outlookweb_tools.py`. Doc: `docs/setup_outlook_web_mcp.md`.
 - **`calendar_board.py`** — calendar TUI: Google Calendar and Outlook-on-the-web
   (Microsoft Graph) accounts as side-by-side day columns with attendance

@@ -32,8 +32,8 @@ says to read it back first.
 
 ## Registering it
 
-Each credentials repo that needs it declares its own instance, pinned with
-`--context` (a server is always pinned: one tab is one mailbox):
+Each context that needs it declares its own instance in its MCP declaration,
+pinned with `--context` (a server is always pinned: one tab is one mailbox):
 
 ```yaml
 - name: acme_outlook_web
@@ -42,7 +42,11 @@ Each credentials repo that needs it declares its own instance, pinned with
          "{repo_root}/src/outlook_web_mcp.py", "--context", "acme"]
 ```
 
-and names the account in `<context>_outlookweb.yaml`:
+and names the account in `<context>_outlookweb.yaml`, at the root of the
+context's credentials repo or of an overlay repo cloned beside it (a sibling
+that declares its own `<dirname>_manifest.yaml`, such as `acme_dev`, for a
+credentials repo that also reaches machines that must not carry it). One copy:
+the server refuses a context whose file is in two repos.
 
 ```yaml
 - name: acme                       # the account name tools return

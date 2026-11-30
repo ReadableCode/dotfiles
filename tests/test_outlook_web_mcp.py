@@ -75,6 +75,43 @@ def test_load_accounts_refuses_an_incomplete_entry(tmp_path, text, complaint):
         otools.load_accounts(write_config(tmp_path, text))
 
 
+def overlay_repo(root, name, *files):
+    """A sibling repo under root holding the named files at its root."""
+    repo = root / name
+    repo.mkdir()
+    for file_name in files:
+        (repo / file_name).write_text("")
+    return repo
+
+
+def test_the_config_is_found_in_the_contexts_credentials_repo(tmp_path):
+    repo = overlay_repo(tmp_path, "acme_credentials", "acme_outlookweb.yaml")
+    assert otools.config_path(str(tmp_path), "acme") == str(repo / "acme_outlookweb.yaml")
+
+
+def test_the_config_is_found_in_an_opted_in_overlay_repo(tmp_path):
+    overlay_repo(tmp_path, "acme_credentials")
+    repo = overlay_repo(tmp_path, "acme_dev", "acme_dev_manifest.yaml", "acme_outlookweb.yaml")
+    assert otools.config_path(str(tmp_path), "acme") == str(repo / "acme_outlookweb.yaml")
+
+
+def test_a_repo_that_is_not_an_overlay_is_not_searched(tmp_path):
+    overlay_repo(tmp_path, "acme-app", "acme_outlookweb.yaml")
+    assert otools.config_path(str(tmp_path), "acme") is None
+
+
+def test_a_config_in_two_repos_is_refused(tmp_path):
+    overlay_repo(tmp_path, "acme_credentials", "acme_outlookweb.yaml")
+    overlay_repo(tmp_path, "acme_dev", "acme_dev_manifest.yaml", "acme_outlookweb.yaml")
+    with pytest.raises(ValueError, match="more than one repo"):
+        otools.config_path(str(tmp_path), "acme")
+
+
+def test_another_contexts_config_is_not_this_ones(tmp_path):
+    overlay_repo(tmp_path, "other_credentials", "other_outlookweb.yaml")
+    assert otools.config_path(str(tmp_path), "acme") is None
+
+
 # %%
 # Session #
 

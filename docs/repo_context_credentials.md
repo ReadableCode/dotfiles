@@ -24,7 +24,7 @@ minus the `_credentials` suffix):
 | `acme_manifest.yaml` | Optional **overlay deploy manifest** — same entry schema as `deploy_manifest.yaml`, but its `repo:` paths are relative to `acme_credentials/`. Loaded automatically by `src/deploy_configs.py`; see [repo_deploy_configs.md](./repo_deploy_configs.md). |
 | `acme_hosts.json` | Optional **host inventory** — same schema in every context. A host record may carry `contexts: [...]`, the other contexts that machine works in (a personal dev box that also does a client's work). The record is the one membership declaration: a context's overlay manifests load, its repos are offered by `clone_repos.py` and the map draws them on a machine only when that machine's record is in the context. A checkout that sits on a box for another reason (the git hub of a credentials repo) makes it no member (the personal one is `personal_hosts.json`; there is no bare `hosts.json` fallback). |
 | `acme_app_lists.yaml` | Optional **context app list** - package manager to package names (`choco: [slack]`, `cask: [slack]`), the apps only this context's machines get. Read by `src/app_lists.py`, which every installer in `scripts/` asks; loaded only where the machine's record is in the context. See [repo_app_removals.md](./repo_app_removals.md), "Context app lists". |
-| `acme_mcp_servers.yaml` | Optional **MCP server declaration** - URL and env var *names* only; the generator resolves values from this repo's env file at deploy time. Stays here even though the links that register it deploy from the dev repo (below). |
+| `acme_mcp_servers.yaml` | Optional **MCP server declaration** - URL and env var *names* only; the generator resolves values from this repo's env file at deploy time. Stays here even though the links that register it deploy from the dev repo (below), unless this repo also reaches machines that must carry nothing agent-related: then it is `acme_dev/acme_dev_mcp_servers.yaml` (generating `acme_dev.mcp.json`) with `env_file` pointing back across at this repo's env file. |
 | config payloads | The actual private files the overlay manifest links into place (client `.env` files, `configuration.json`, workspace variants, shell / ssh fragments, ...). Never anything that names an agent: see the next section. |
 | anything else | Credentials, keys, notes — the repo is private, so it can hold whatever that context needs. |
 
@@ -49,6 +49,11 @@ slash commands, project allow lists, user-level Claude and T3 settings, and the 
 allows agents on its machines. Working notes that become a repo's `CLAUDE.md`
 live in the credentials repo under a neutral filename
 (`<repo>_working_notes.md`); the dev overlay supplies the destination name.
+A credentials repo that also reaches machines that must carry nothing
+agent-related goes one step further and holds no agent-facing text at all:
+the working notes (`<context>_dev/claude/working_notes/`), the MCP
+declaration and the `<context>_outlookweb.yaml` account file live in the
+dev repo.
 See `docs/repo_philosophy.md` for the full category table.
 
 ## How the dotfiles tools consume them

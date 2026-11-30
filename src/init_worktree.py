@@ -19,6 +19,9 @@ the main checkout only (``.env``, ``.mcp.json``, ``.claude/settings.local.json``
    directories away). A plain-file ``.env`` is copied instead. Nothing in the
    worktree is ever overwritten: a path that already exists with different
    content or a different target is reported as a conflict and left alone.
+   The one exception is a link whose target no longer exists - the main
+   checkout's link moved to a new source after this worktree was set up - which
+   holds nothing and is pointed at the new target (``relinked``).
    Other gitignored files in the main checkout (tokens, keys, reports) are
    listed so you know they were NOT carried over - they are deliberately not
    copied around by a script.
@@ -465,28 +468,41 @@ def _same_file_content(path_a, path_b):
 
 
 def mirror_entry(entry, worktree, dry_run=False):
-    """Re-create one local-only entry in the worktree. Returns a status word; never overwrites."""
+    """
+    Re-create one local-only entry in the worktree. Returns a status word.
+    Never overwrites anything with content: the one thing replaced is a link
+    whose target is gone (the main checkout's link was moved to a new source
+    since this worktree was set up), which holds nothing to lose.
+    """
     relpath, kind, target = entry
     if kind == "other":
         return "not mirrored"
     dest = os.path.join(worktree, relpath)
+    relink = False
     if os.path.lexists(dest):
         if kind == "link":
             if os.path.islink(dest) and absolute_link_target(dest) == target:
                 return "ok"
-            return "conflict"
-        if os.path.isfile(dest) and not os.path.islink(dest) and _same_file_content(dest, target):
+            if not (os.path.islink(dest) and not os.path.exists(dest)):
+                return "conflict"
+            relink = True
+        elif os.path.isfile(dest) and not os.path.islink(dest) and _same_file_content(dest, target):
             return "ok"
-        return "conflict"
+        else:
+            return "conflict"
     if dry_run:
-        return "would link" if kind == "link" else "would copy"
+        if kind == "link":
+            return "would relink" if relink else "would link"
+        return "would copy"
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     if kind == "env":
         shutil.copy2(target, dest)
         return "copied"
+    if relink:
+        os.remove(dest)
     try:
         os.symlink(target, dest, target_is_directory=os.path.isdir(target))
-        return "linked"
+        return "relinked" if relink else "linked"
     except OSError:
         # Windows without Developer Mode cannot symlink; fall back to a copy so
         # the worktree still works (same fallback deploy_configs.py makes).
