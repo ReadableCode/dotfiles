@@ -209,11 +209,26 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/ma
 The script is passed as an argument, never piped into bash: it asks questions,
 and a piped script reads its own text as the answers.
 
-It asks before installing Homebrew and uv, clones dotfiles to `~/GitHub`,
-clones the repos this Mac is listed for, syncs their Python environments,
-deploys the configs, then reports which apps of the `brew` and `cask` lists
-are already installed and asks before installing the rest. It is idempotent,
-so run it again any time: it changes nothing that is already right.
+What it does, in order:
+
+1. Creates `~/GitHub`.
+2. Installs Homebrew and uv when they are missing, asking before each, and
+   git. Homebrew's installer asks for the account password and brings the
+   Command Line Tools with it.
+3. Clones dotfiles into `~/GitHub`.
+4. Clones each credentials repo passed with `--credentials`. This is where
+   they are cloned: nothing has to be cloned before this step. It needs the
+   Mac's key on the machines that host them, which is step 6.
+5. Clones every repo those credentials repos list for this Mac.
+6. Syncs each repo's Python environment.
+7. Deploys the configs: every link the manifests give this Mac.
+8. Reports which apps of the `brew` and `cask` lists are already installed,
+   including what this Mac's contexts add, and asks before installing the
+   rest. `--skip-apps` leaves this part out.
+9. Makes sure a Go toolchain is present, then prints what is still manual.
+
+It is idempotent, so run it again any time: it changes nothing that is already
+right.
 
 It does not change macOS settings, sign in to anything, or install the apps of
 step 13 or Xcode.
