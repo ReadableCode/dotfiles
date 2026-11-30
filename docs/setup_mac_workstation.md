@@ -547,13 +547,21 @@ no relay server in the path. It is for a Mac whose inventory record has a
 3. Run `gitpullall`, which sets the direct-connection options from the
    inventory record, then quit and reopen RustDesk so it reads them.
 4. Open its settings: the three-dot button right of the "ID" label at the top
-   left. On the Security tab click **Unlock Security Settings** and set:
-   - Accept sessions via: **password**.
-   - Password type: **permanent password** only, then set the password. It is
-     machine-local and in no repo.
-   - Enable remote restart, terminal, TCP tunneling, recording session and
-     remote configuration modification: all off.
-   - Clipboard, on the Permissions card: on.
+   left. On the Security tab click **Unlock Security Settings**, then set each
+   of these:
+
+   | Setting | Set it to |
+   | --- | --- |
+   | Accept sessions via | password |
+   | Password type | permanent password only |
+   | Enable remote restart | on |
+   | Enable terminal | on |
+   | Enable TCP tunneling | on |
+   | Enable recording session | on |
+   | Enable remote configuration modification | off |
+   | Clipboard (on the Permissions card) | on |
+
+   Then set the permanent password. It is machine-local and in no repo.
 5. Grant macOS permissions: System Settings → Privacy & Security → **Screen
    Recording**, **Accessibility** and **Input Monitoring** → RustDesk on. The
    first connection prompts for any that are missing.

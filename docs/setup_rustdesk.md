@@ -135,12 +135,15 @@ account password.
 | --- | --- | --- |
 | Accept sessions via | **password** | "Both" also allows click-to-accept, which needs someone at the machine to approve. Useless when the point is reaching it while away. |
 | Password type | **permanent password** only | A one-time password is displayed on the host's screen, so it is for granting someone else access and is worthless remotely. |
-| Enable remote restart | **off** | FileVault. A remote reboot parks the Mac at the pre-boot unlock screen with no network stack, and locks you out until you walk to it. |
-| Enable terminal | off | ssh already reaches these machines. One method per job, and less that a leaked password grants. |
-| Enable TCP tunneling | off | Nothing here needs port forwarding through the session. |
-| Enable recording session | off | Not needed. |
-| Enable remote configuration modification | off | It would let a connected client rewrite these rules, including the password. |
+| Enable remote restart | on | Restarts the host from the client. A Mac with FileVault stops at the pre-boot unlock screen after a restart, with no network stack, so use it only on a machine someone can walk to. |
+| Enable terminal | on | RustDesk's own shell connection into the host, beside ssh. |
+| Enable TCP tunneling | on | Port forwarding through the session. |
+| Enable recording session | on | Lets a session be recorded. |
+| Enable remote configuration modification | **off** | It would let a connected client rewrite these rules, including the password. |
 | Clipboard (Permissions card) | **on** | Clipboard sync in both directions is the reason this beat a browser gateway. |
+
+None of the four options that are on has been tried here. Whether each one
+stays on is a backlog entry.
 
 The permanent password is **machine-local and in no repo**, like `~/.vnc/passwd`.
 RustDesk stores it in `RustDesk.toml` as a derived value plus a salt, beside the
