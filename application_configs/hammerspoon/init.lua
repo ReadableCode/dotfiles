@@ -2,9 +2,12 @@
 -- Mac equivalent of AutoHotkey
 
 -- Command-line access: enables the `hs` CLI (brew's hammerspoon ships it) so
--- config can be probed/driven from a shell: `hs -c "wl.applyAll()"`. From a
+-- config can be probed from a shell: `hs -c "return wl.displaySet()"`. From a
 -- script close stdin (`</dev/null`) or use `hs -s <<'EOF'`: with stdin a pipe
 -- the client runs -c and then reads the pipe for more code until it closes.
+-- Start a layout run with `curl -s http://localhost:21212/applyLayouts`, not
+-- `hs -c "wl.applyAll()"`: run inside the hs call, it fills the console with
+-- "already recursing" warnings until the run's own log lines are gone.
 require("hs.ipc")
 
 -- Start at login. Set here and not only in Preferences, so a new Mac has it

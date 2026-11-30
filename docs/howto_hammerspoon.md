@@ -326,8 +326,12 @@ the Dock's Mission Control AX element is empty on this macOS. The `hs.spaces`
 read APIs work. AX cannot see windows on inactive spaces, so each desktop must
 be visible when its layout is applied; that is why init.lua walks desktops
 with ctrl+N. Hammerspoon has `hs.ipc` on and a `wl` global, so the running
-instance can be driven from a shell (`hs -c "wl.applyAll()"`); reload with
-`killall Hammerspoon && open -g -a Hammerspoon`. From a script or an agent
+instance can be read from a shell (`hs -c "return wl.displaySet()"`); reload
+with `killall Hammerspoon && open -g -a Hammerspoon`. Start a layout run from
+a shell with `curl -s http://localhost:21212/applyLayouts`, which answers and
+then runs. `hs -c "wl.applyAll()"` runs it inside the `hs` call instead, which
+fills the console with "already recursing" warnings until the run's own log
+lines are gone. From a script or an agent
 close stdin (`hs -c "..." </dev/null`) or feed the code on stdin
 (`hs -s <<'EOF'`): when stdin is a pipe the client runs the `-c` command and
 then keeps reading the pipe for more code until it closes, so an inherited
