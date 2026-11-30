@@ -413,6 +413,18 @@ that end.
 - Mission Control: Automatically rearrange Spaces based on most recent use
   off, Group windows by application on, Displays have separate Spaces off.
 
+**Desktops**: a new Mac has one desktop and no shortcuts to switch between
+them. The saved window layouts name desktops by number, and the hotkey that
+applies them switches desktops with `Ctrl+1`, `Ctrl+2` and so on, so both have
+to exist before it can place anything beyond the first desktop.
+
+1. Open Mission Control (`Ctrl+Up`, or the Mission Control key) and click
+   **+** at the right end of the desktop strip until there are as many
+   desktops as the layouts use: three on the desk monitors.
+2. System Settings → Keyboard → **Keyboard Shortcuts…** → **Mission Control**
+   → open the **Mission Control** group → tick **Switch to Desktop 1**, **2**
+   and **3**. They are listed only once those desktops exist.
+
 **Dock order**, left to right:
 
 - Finder
