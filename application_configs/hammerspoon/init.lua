@@ -792,13 +792,29 @@ function wl.apply(key)
             assigned[idx] = claim(byApp[item.app] or {}, function(w) return titleMatches(item, w) end)
         end
     end
-    local placed = 0
+    -- Log what was placed and what was not, so a window that ends up in the
+    -- wrong place can be told from one that was never matched: an entry with
+    -- no window on this desktop, and a window of a laid-out app that no entry
+    -- claimed (its title matches none of them) and so was left where it was.
+    local placed, absent, inLayout = 0, {}, {}
     for idx, item in ipairs(layout) do
+        inLayout[item.app] = true
         if assigned[idx] then
             placeWindow(assigned[idx], item.screen, item.unit)
             placed = placed + 1
+        else
+            absent[#absent + 1] = item.app .. ((item.match and item.match ~= "") and (" (" .. item.match .. ")") or "")
         end
     end
+    local unclaimed = {}
+    for name, wins in pairs(byApp) do
+        if inLayout[name] then
+            for _, w in ipairs(wins) do unclaimed[#unclaimed + 1] = name .. " (" .. (w:title() or ""):sub(-40) .. ")" end
+        end
+    end
+    wl.log("desktop %s: placed %d; no window here for: %s; left alone: %s", key, placed,
+        #absent > 0 and table.concat(absent, ", ") or "none",
+        #unclaimed > 0 and table.concat(unclaimed, ", ") or "none")
     hs.alert.show(string.format("Applied desktop %s (%d windows)", key, placed))
     return placed
 end
@@ -845,7 +861,32 @@ end
 -- On a display set with no layout this still repairs assignments, gathers and
 -- walks every desktop (which is what clears the stuck-on-top bug below), and
 -- only the positioning pass is skipped.
+--
+-- A window whose desktop does not exist on this Mac is never moved and never
+-- positioned, with nothing to show why, so say so up front when the layouts
+-- name a desktop past the last one here.
+local function desktopsNeeded()
+    local rules, need = wl.desktopRules(), 0
+    for k, list in pairs(rules) do
+        local n = tonumber(k)
+        if n and type(list) == "table" and #list > 0 and n > need then need = n end
+    end
+    for _, want in pairs(rules.assign or {}) do
+        local n = tonumber(want)
+        if n and n > need then need = n end
+    end
+    return need
+end
+
 function wl.applyAll()
+    local _, ids = wl.spaceIndex()
+    local need = desktopsNeeded()
+    if need > #ids then
+        wl.log("the layouts use %d desktops and this Mac has %d", need, #ids)
+        hs.alert.show(string.format(
+            "The layouts use %d desktops and this Mac has %d.\nWindows for the missing ones are left where they are.",
+            need, #ids), 6)
+    end
     wl.fixAssign({ quiet = true, then_ = wl.applyAllNow })
 end
 
@@ -1121,11 +1162,21 @@ local function dragsHere(win, x, y)
     return lifted
 end
 
+-- A press that did not lift the window went into something. Slack's header
+-- search opens its command palette over the whole title strip, and after
+-- that no point on the strip drags, so every later attempt fails too. Escape
+-- closes what the press opened; it goes to this app only.
+local function dismissPress(win)
+    hs.eventtap.keyStroke({}, "escape", 0, win:application())
+    hs.timer.usleep(300000)
+end
+
 -- Try the grab points in order. A point covered by another window or by a
 -- control is skipped without pressing, and a point that does not lift the
 -- window in place is skipped before any desktop switch, so only a point
--- known to drag is used for the real move. A real move that still fails has
--- switched desktops, so come home before the next.
+-- known to drag is used for the real move. A press that did not lift the
+-- window is followed by Escape before the next point is tried. A real move
+-- that still fails has switched desktops, so come home before the next.
 function wl.dragToDesktop(win, n)
     local home, ids = wl.spaceIndex()
     if not (win and home and ids[n]) then return false end
@@ -1148,6 +1199,7 @@ function wl.dragToDesktop(win, n)
             probes = probes + 1
             if not dragsHere(win, x, y) then
                 verdict = "does not lift the window"
+                dismissPress(win)
             else
                 drags = drags + 1
                 local ok = dragOnce(win, n, ids, x, y)
@@ -1356,6 +1408,13 @@ local openTasks = {}
 -- Start everything in the plan, a second apart so two windows of one app do
 -- not race its start-up, wait until each has a window on this desktop (or 30 s
 -- have gone), then call done(opened).
+--
+-- The layouts are shared by every Mac that sits at these monitors, so an entry
+-- can name an app this Mac does not have. `open` says so by failing, and that
+-- entry is dropped instead of waited for. An app the Dock assigns to another
+-- desktop opens its window there, where nothing here can see it, so an entry
+-- with no title match also counts as open once its app has been running for a
+-- few seconds.
 function wl.openMissing(seen, done)
     local plan = wl.openPlan(seen)
     if #plan == 0 then
@@ -1371,9 +1430,21 @@ function wl.openMissing(seen, done)
         local tries = 0
         local function check()
             tries = tries + 1
-            local now, left = noteWindows({}), {}
+            local now, left, opened = noteWindows({}), {}, 0
             for _, job in ipairs(plan) do
-                if not hasWindow(now, job.item) then left[#left + 1] = planLabel(job) end
+                local item = job.item
+                if not job.failed and not job.arrived then
+                    if hasWindow(now, item) then
+                        job.arrived = true
+                    elseif not (item.match and item.match ~= "") and isRunning(item) then
+                        job.running = (job.running or 0) + 1
+                        if job.running >= 8 then job.arrived = true end
+                    end
+                end
+                if not job.failed then
+                    opened = opened + 1
+                    if not job.arrived then left[#left + 1] = planLabel(job) end
+                end
             end
             if #left == 0 or tries >= 40 then
                 if #left > 0 then
@@ -1381,7 +1452,7 @@ function wl.openMissing(seen, done)
                     hs.alert.show("No window yet: " .. table.concat(left, ", "))
                 end
                 -- a window is listed before it has finished drawing
-                wl.after(1.5, function() if done then done(#plan) end end)
+                wl.after(opened > 0 and 1.5 or 0, function() if done then done(opened) end end)
             else
                 wl.after(0.75, check)
             end
@@ -1395,7 +1466,13 @@ function wl.openMissing(seen, done)
         local job = plan[i]
         if not job then return waitForWindows() end
         local task
-        task = hs.task.new("/usr/bin/open", function() openTasks[task] = nil end, job.args)
+        task = hs.task.new("/usr/bin/open", function(code)
+            openTasks[task] = nil
+            if code ~= 0 then
+                job.failed = true
+                wl.log("could not open %s on this Mac", planLabel(job))
+            end
+        end, job.args)
         openTasks[task] = true      -- held until it exits, like the timers
         task:start()
         wl.after(1, start)

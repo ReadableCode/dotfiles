@@ -115,7 +115,26 @@ prints what a run would open, judged from the current desktop only, and opens
 nothing.
 
 A window is told apart by its title, so a browser profile's entry needs a
-title match that names the profile.
+title match that names the profile as the browser shows it. Renaming a profile
+changes its window titles: an entry still matching the old name finds no
+window and opens another one on every run.
+
+Ctrl+Shift+L says so when the layouts name more desktops than the Mac has. A
+window whose desktop does not exist is not moved and not positioned.
+
+The layouts are shared by every Mac that sits at the same monitors, so the
+opening has to be harmless on each of them:
+
+- An app a Mac does not have: `open` fails, and the entry is dropped instead
+  of waited for.
+- Each Mac's own workspaces: one entry per Mac, side by side
+  (`envy (Workspace)`, `fuji (Workspace)`), each with its own `"file"`. A Mac
+  opens only the ones whose file it has, and a title match names one Mac's
+  window, so the entries never claim each other's windows.
+- A browser profile that is named differently on each Mac: give its entry no
+  title match. It is then opened only when the browser is not running at all,
+  where a match on one Mac's name would open another window on every run on
+  the others.
 
 ### Telling one window of an app from another
 
@@ -328,7 +347,10 @@ controls between releases, so a fixed grab point stops working. A
 control-free point is not always draggable either: Teams marks only part of
 its header as the window's drag region, so each candidate (the gaps, the fixed
 spots, then every 60px across) is first tested with a small drag in place, and
-only a point that lifts the window is used for the move. Before pressing
+only a point that lifts the window is used for the move. A test press that
+does not lift the window is followed by Escape, sent to that app: a press that
+lands in Slack's header search opens its command palette over the whole title
+strip, and nothing on the strip drags until it is closed. Before pressing
 it checks what is under the cursor and skips a point that belongs to another
 window, since a stranded window can share its rectangle with the one that
 belongs there. The console line per attempt names the point and what it
