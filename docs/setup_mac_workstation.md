@@ -413,6 +413,12 @@ that end.
 - Mission Control: Automatically rearrange Spaces based on most recent use
   off, Group windows by application on, Displays have separate Spaces off.
 
+**Lock Screen**:
+
+- Start Screen Saver when inactive: Never. A desk Mac that never sleeps still
+  starts the screen saver on its own timer, and the password is asked for as
+  soon as it starts, so the Mac is locked when you come back to it.
+
 **Desktops**: a new Mac has one desktop and no shortcuts to switch between
 them. The saved window layouts name desktops by number, and the hotkey that
 applies them switches desktops with `Ctrl+1`, `Ctrl+2` and so on, so both have
