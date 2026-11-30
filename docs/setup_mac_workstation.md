@@ -250,10 +250,15 @@ after this one sign in to things in them.
 3. For each further account: click the profile picture at the top right →
    **Add Chrome Profile** → **Sign in**, then **Turn on sync** → **Yes, I'm
    in**. Name the profile the same way from one of its own windows.
-4. A work account that an organization manages shows **Your organization will
-   manage this profile** during sign-in: accept it. Chrome then moves the
-   account into a new profile of its own, so it takes two folder numbers, not
-   one, and its name starts as the account's domain until you change it.
+4. A work account that an organization manages makes Chrome ask **Do you want
+   to create a new profile for work?** The answer decides the folder:
+   - **Yes, keep my data separate from work** moves the account into a new
+     profile, one folder number higher than the profile you added, and removes
+     the one you added.
+   - **No, continue to work in this profile** keeps it in the profile you are
+     in.
+
+   Either way its name starts as the account's domain until you change it.
 5. After adding each profile, open `chrome://version` in it and read the end
    of **Profile Path**. It has to be the folder that profile has on the other
    machines. A profile in the wrong folder is moved with Chrome closed; the
