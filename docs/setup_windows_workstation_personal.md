@@ -1,23 +1,134 @@
 # Setup Windows Workstation
 
-## Start here: run bootstrap
+Every step is written out here, in the order to do it, the same order as
+[setup_mac_workstation.md](./setup_mac_workstation.md). The sections after the
+steps are the detail they link to.
 
-Do the three things Windows needs first — update and rename the machine, allow scripts
-(`Set-ExecutionPolicy RemoteSigned`), and turn on Developer Mode so configs deploy as
-symlinks rather than hard links — then run this from an **elevated** PowerShell:
+## On a machine that is already set up
 
-```powershell
-iwr -useb https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.ps1 | iex
+Do these first, then commit and push, so the new machine finds itself in the
+repos on its first deploy.
+
+1. Pick its name. Every host-specific file is chosen by the short hostname.
+2. Add its record to the host inventory, `<context>_hosts.json` in the
+   credentials repo of the context that owns it: `name`, `contexts`, `user`,
+   `os`, `aliases`, `hardware`, plus the optional blocks it should act on
+   (`updater`, which holds its [Windows settings](#windows-settings-from-the-inventory)).
+   `hostname` (its address) is added once the machine has a fixed address. See
+   [repo_context_credentials.md](./repo_context_credentials.md).
+3. Add its VS Code workspace files: `vscode/workspace.<host>.code-workspace`,
+   and `vscode/workspace.<context>.<host>.code-workspace` in each other
+   context's credentials repo. Copy them from a machine that holds the same
+   repos, without that machine's thread worktree folders and without any path
+   to a volume the new machine will not have. See
+   [setup_vscode.md](./setup_vscode.md#workspace-files).
+4. Add its name to the `hosts:` lists it belongs in: the `<context>_repos.yaml`
+   files (which repos it clones) and the overlay manifests (which entries
+   deploy to it). Search those files for the machine it mirrors and add the new
+   name beside it.
+5. Run `gitpullall` on the machine that draws the deployment map and read the
+   new machine's column in `generated/deploy_map.txt`: it lists what the new
+   machine will receive ([repo_deploy_configs.md](./repo_deploy_configs.md)).
+
+## On the new machine
+
+The order is by what each step needs: a way in for a machine that is already
+set up, the repos and the apps they install, the browsers, every sign-in,
+then the rest.
+
+### 1. Update and name it
+
+Update Windows, then give it its name: Settings → System → About → **Rename
+this PC**, and restart. Every host-specific file is chosen by the name, so a
+deploy under the wrong name skips them.
+
+### 2. Turn on the ssh server
+
+[setup_windows_ssh_server.md](./setup_windows_ssh_server.md).
+
+### 3. Authorize a set-up machine's key on it
+
+Add the set-up machine's public key to the new machine's authorized keys. An
+administrator account reads `C:\ProgramData\ssh\administrators_authorized_keys`
+and ignores `~\.ssh\authorized_keys`; the commands and the permissions that
+file needs are in [setup_windows_ssh_server.md](./setup_windows_ssh_server.md).
+Then check from the set-up machine that no password is asked:
+
+```bash
+ssh <user>@<address> hostname
 ```
 
-Add `-DryRun` first to see what it would do without changing anything, and
-`-Credentials <ssh-url>` to clone the credentials repos — their URLs are not in this
-public repo, see `notes/cloning_credentials_repos.md` in the personal credentials repo.
+From here every terminal step below can be run from that machine over ssh.
 
-Bootstrap checks elevation and Developer Mode up front and tells you what will be
-skipped rather than failing halfway through. It installs chocolatey, git and uv if
-missing, clones dotfiles to `%USERPROFILE%\GitHub`, runs `uv sync`, `clone_repos.py` and
-`deploy_configs.py`, then installs packages:
+### 4. Give it a fixed address
+
+Reserve the address the machine has now, so it keeps it. The router asks for
+two values, which `ipconfig /all` prints for the adapter in use: **IPv4
+Address** and **Physical Address** (its hardware, or MAC, address).
+
+In the router's app or admin page, open the DHCP reservations (also called
+static leases or reserved addresses) and add one with that hardware address
+and that address. Then, on the set-up machine, put it in the machine's
+inventory record as `"hostname": "<address>"` (`<context>_hosts.json`) and
+commit and push that credentials repo. The ssh and vnc aliases on every
+machine use it from their next pull.
+
+### 5. Make its own ssh key and register it
+
+In PowerShell on the new machine. Press Enter at each prompt to accept the
+defaults:
+
+```powershell
+ssh-keygen -t rsa -b 4096
+Get-Content ~\.ssh\id_rsa.pub
+```
+
+Register the public key (the line `Get-Content` printed) in two places:
+
+- **GitHub**, from the set-up machine, whose browser is already signed in.
+  Print the key there with `ssh <user>@<address> type .ssh\id_rsa.pub`, then
+  in its browser: profile picture → Settings → SSH and GPG keys → New SSH
+  key, paste it. Bootstrap clones dotfiles over ssh with this key.
+- **`~/.ssh/authorized_keys` on each machine that hosts a credentials repo**,
+  from the set-up machine, once per host:
+
+  ```bash
+  ssh <user>@<address> 'type .ssh\id_rsa.pub' | ssh <user>@<hub> 'cat >> ~/.ssh/authorized_keys'
+  ```
+
+  Those hosts and the clone URLs are in `notes/cloning_credentials_repos.md`
+  in the personal credentials repo.
+
+### 6. Allow scripts and turn on Developer Mode
+
+- Allow scripts, in an elevated PowerShell: `Set-ExecutionPolicy RemoteSigned`
+  ([Enable Powershell Scripts](#enable-powershell-scripts)).
+- Settings → System → For developers → **Developer Mode** on, so configs deploy
+  as symlinks rather than hard links ([Deploy Configs](#deploy-configs)).
+
+### 7. Run bootstrap
+
+From an **elevated** PowerShell on the new machine. First see what it would
+do:
+
+```powershell
+& ([scriptblock]::Create((iwr -useb https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.ps1).Content)) -DryRun
+```
+
+Then run it, with the credentials repos' ssh URLs:
+
+```powershell
+& ([scriptblock]::Create((iwr -useb https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.ps1).Content)) -Credentials <ssh-url>,<ssh-url>
+```
+
+The script is downloaded and then run as a script block, which is how it
+takes arguments: `iwr ... | iex` runs it but passes none.
+
+Bootstrap checks elevation and Developer Mode up front and tells you what will
+be skipped rather than failing halfway through. It installs chocolatey, git and
+uv if missing, clones dotfiles to `%USERPROFILE%\GitHub` over ssh with the key
+from step 5 (without that key it stops there), runs `uv sync`,
+`clone_repos.py` and `deploy_configs.py`, then installs packages:
 
 | List in `app_lists/base_app_lists.yaml` | Installer |
 | ------ | ----------- |
@@ -30,14 +141,110 @@ machine's contexts add (each member context's `<context>_app_lists.yaml`,
 through `src/app_lists.py --packages`) join them: a client's cloud tools and
 chat app live there, not in the base list.
 
-**What bootstrap does not do**, and you still need from the rest of this document:
+It is idempotent, so run it again any time: it changes nothing that is already
+right. It does not change Windows settings or sign in to anything.
 
-- Windows settings: display, keyboard, power, taskbar, startup apps
-- signing in to accounts, and anything from the Microsoft Store
-- licensed apps and their keys
-- ssh keys for pushing (bootstrap clones dotfiles over https)
+### 8. Open a new terminal and check
 
-The rest of this page is the reference detail behind those steps.
+The PowerShell profile is not deployed: point `$PROFILE` at the dotfiles
+aliases by hand ([Source Powershell Profile](#source-powershell-profile)). A
+new PowerShell then loads them. Then:
+
+```powershell
+gitpullall --check
+```
+
+It reports anything still behind or undeployed and changes nothing.
+
+### 9. Browsers
+
+[Google Chrome](#google-chrome): sign in to each profile and turn on sync.
+Which account goes in which browser, under which name and folder, is in
+`notes/browser_profiles.md` in the personal credentials repo.
+
+### 10. Make the keys its contexts name for their own repos
+
+A context whose repos do not use the machine's default key names the key they
+use as `ssh_key:` in its `<context>_repos.yaml`. Bootstrap could not clone
+those repos, because their keys did not exist yet.
+
+1. List the keys:
+
+   ```powershell
+   Select-String -Path ~\GitHub\*_credentials\*_repos.yaml -Pattern 'ssh_key: ~'
+   ```
+
+2. Make each one at the path the list shows. Press Enter twice for no
+   passphrase:
+
+   ```powershell
+   ssh-keygen -t rsa -b 4096 -f ~\.ssh\<key name>
+   Get-Content ~\.ssh\<key name>.pub
+   ```
+
+3. Register each public key with that context's git host, in the browser
+   profile of that context from step 9:
+   - GitHub: profile picture → Settings → SSH and GPG keys → New SSH key. If
+     the organization signs in through single sign-on, then click **Configure
+     SSO** beside the new key and authorize it for the organization.
+   - Bitbucket: the gear → Personal Bitbucket settings → SSH keys → Add key.
+   - Any other host has the same setting under the account's SSH keys.
+4. Test each one. The host greets the account by name:
+
+   ```powershell
+   ssh -i ~\.ssh\<key name> -o IdentitiesOnly=yes -T git@github.com
+   ssh -i ~\.ssh\<key name> -o IdentitiesOnly=yes -T git@bitbucket.org
+   ```
+
+5. Clone those contexts' repos and deploy what rides on them:
+
+   ```powershell
+   gitpullall
+   ```
+
+### 11. Apps a package list cannot install
+
+Anything from the Microsoft Store, and licensed apps with their keys.
+
+### 12. Windows settings
+
+- [Set some windows settings](#set-some-windows-settings): display, keyboard,
+  clipboard history, file extensions, OneDrive.
+- [Set app order on Taskbar](#set-app-order-on-taskbar).
+- [Sleep Fixes](#sleep-fixes), and the lid on a laptop that stays on the desk.
+- The per-host settings in the inventory are applied by `myupdater`
+  ([Windows settings from the inventory](#windows-settings-from-the-inventory)).
+
+### 13. VS Code
+
+Open this machine's workspace, and each one-context workspace beside it
+(`<name>-<context>.code-workspace`) the same way:
+
+```powershell
+code ~\GitHub\<name>.code-workspace
+```
+
+Those files are links into the credentials repos, and the folders inside them
+are paths relative to `~\GitHub`. VS Code has to open the link itself: opened
+as the real file inside a credentials repo, every folder in the workspace is
+broken.
+
+Its settings are already deployed. Extensions are installed by hand; the list
+is in [setup_vscode.md](./setup_vscode.md).
+
+### 14. Complete its inventory record
+
+```powershell
+cd ~\GitHub\dotfiles; uv run python src/host_facts.py
+```
+
+Copy the hardware facts it prints into the machine's inventory record, then
+commit and push from the credentials repo.
+
+### 15. Check
+
+`gitpullall --check` on this machine reports nothing to do, and from another
+machine its ssh alias connects.
 
 ## Update and Rename System
 

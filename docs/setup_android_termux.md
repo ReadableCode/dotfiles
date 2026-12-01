@@ -1,15 +1,54 @@
 # Android Termux
 
-## Start here: run bootstrap
+Every step is written out here, in the order to do it, the same order as
+[setup_mac_workstation.md](./setup_mac_workstation.md) where Termux has the
+step. The sections after the steps are the detail they link to.
 
-Set up storage first (next section), then:
+## On the phone
+
+### 1. Set up storage
+
+[Set up storage](#set-up-storage).
+
+### 2. Turn on the ssh server
+
+[Set up SSHD](#set-up-sshd). Termux listens on port 8022.
+
+### 3. Authorize a set-up machine's key on it
+
+Add the set-up machine's public key to `~/.ssh/authorized_keys` in Termux,
+then check from the set-up machine that no password is asked:
+
+```bash
+ssh -p 8022 <user>@<phone address> uname -n
+```
+
+From here every terminal step below can be run from that machine over ssh.
+
+### 4. Make its own ssh key and register it
+
+In Termux. Press Enter at each prompt to accept the defaults:
+
+```bash
+ssh-keygen -t rsa -b 4096
+cat ~/.ssh/id_rsa.pub
+```
+
+Register the public key (the line `cat` printed) with **GitHub**, from the
+set-up machine, whose browser is already signed in. Print the key there with
+`ssh -p 8022 <user>@<phone address> cat .ssh/id_rsa.pub`, then in its browser:
+profile picture → Settings → SSH and GPG keys → New SSH key, paste it.
+Bootstrap clones dotfiles over ssh with this key.
+
+### 5. Run bootstrap
 
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh)" bootstrap
 ```
 
 Add `--dry-run` first to see what it would do without changing anything. Bootstrap
-detects Termux, installs git if missing, clones dotfiles to `~/GitHub`, and runs
+detects Termux, installs git if missing, clones dotfiles to `~/GitHub` over ssh
+with the key from step 4 (without that key it stops there), and runs
 `scripts/install_android_termux_apps.sh` for the `termux` list in
 `app_lists/base_app_lists.yaml`, which reports what is already installed and prompts once
 for the rest.
@@ -21,7 +60,10 @@ do not run, and it says so. The package installer reads its list through
 synced dotfiles environment before it can install anything. Configs are not
 deployed on Termux; treat it as a shell-and-tools machine.
 
-The rest of this page is the reference detail.
+### 6. Link the shell config
+
+[Deploy Config](#deploy-config): the `.bashrc` and `.bash_aliases` links, made
+by hand.
 
 ## Set up storage
 

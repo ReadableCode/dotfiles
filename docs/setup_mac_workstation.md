@@ -4,10 +4,10 @@ Every step is written out here, in the order to do it. Set the Mac up as new:
 no Migration Assistant and no restore from a backup, so everything on it comes
 from these repos.
 
-## Before the Mac arrives
+## On a machine that is already set up
 
-Do these on a machine that is already set up, then commit and push, so the new
-Mac finds itself in the repos on its first deploy.
+Do these first, then commit and push, so the new Mac finds itself in the repos
+on its first deploy.
 
 1. Pick its name. Every host-specific file is chosen by the short hostname.
 2. Add its record to the host inventory, `<context>_hosts.json` in the
@@ -207,7 +207,8 @@ What it does, in order:
 2. Installs Homebrew and uv when they are missing, asking before each, and
    git. Homebrew's installer asks for the account password and brings the
    Command Line Tools with it.
-3. Clones dotfiles into `~/GitHub`.
+3. Clones dotfiles into `~/GitHub` over ssh, with the key step 6 registered
+   on GitHub. Without that key it stops here.
 4. Clones each credentials repo passed with `--credentials`. This is where
    they are cloned: nothing has to be cloned before this step. It needs the
    Mac's key on the machines that host them, which is step 6.
@@ -240,14 +241,6 @@ gitpullall --check
 ```
 
 It reports anything still behind or undeployed and changes nothing.
-
-Bootstrap cloned dotfiles over https, which cannot push. Point it at ssh,
-which the key registered with GitHub allows:
-
-```bash
-git -C ~/GitHub/dotfiles remote set-url origin git@github.com:ReadableCode/dotfiles.git
-git -C ~/GitHub/dotfiles fetch
-```
 
 ### 10. Bitwarden
 

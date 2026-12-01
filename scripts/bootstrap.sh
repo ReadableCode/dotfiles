@@ -31,7 +31,7 @@
 
 set -o pipefail
 
-DOTFILES_URL="https://github.com/ReadableCode/dotfiles.git"
+DOTFILES_URL="git@github.com:ReadableCode/dotfiles.git"
 
 DRY_RUN=""
 ASSUME_YES=""
@@ -291,11 +291,14 @@ step "dotfiles clone"
 if [ -d "$DOTFILES_DIR/.git" ]; then
     skip "$DOTFILES_DIR already cloned"
 else
-    # https, not ssh: a bare machine has no GitHub key yet. Switch the remote to
-    # ssh later if you want to push from this machine.
-    run git clone "$DOTFILES_URL" "$DOTFILES_DIR" || { fail "could not clone dotfiles"; exit 1; }
+    # Over ssh, so the checkout can push: the setup guide registers this
+    # machine's key with GitHub before bootstrap runs. accept-new records
+    # GitHub's host key on first contact instead of prompting for it.
+    run env GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=accept-new" git clone "$DOTFILES_URL" "$DOTFILES_DIR" || {
+        fail "could not clone dotfiles over ssh: this machine's key must be registered with GitHub first (its setup guide's key step)"
+        exit 1
+    }
     ok "cloned dotfiles"
-    note_manual "dotfiles remote is https; switch to ssh to push from this machine"
 fi
 
 # %%

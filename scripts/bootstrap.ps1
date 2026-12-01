@@ -31,7 +31,7 @@ param(
     [string]$Only
 )
 
-$DotfilesUrl = 'https://github.com/ReadableCode/dotfiles.git'
+$DotfilesUrl = 'git@github.com:ReadableCode/dotfiles.git'
 $script:ManualNotes = @()
 
 # %%
@@ -189,11 +189,15 @@ if (Test-Path (Join-Path $DotfilesDir '.git')) {
 } elseif ($DryRun) {
     Write-Todo "git clone $DotfilesUrl $DotfilesDir"
 } else {
-    # https, not ssh: a bare machine has no GitHub key yet.
+    # Over ssh, so the checkout can push: the setup guide registers this
+    # machine's key with GitHub before bootstrap runs. accept-new records
+    # GitHub's host key on first contact instead of prompting for it.
+    $env:GIT_SSH_COMMAND = 'ssh -o StrictHostKeyChecking=accept-new'
     git clone $DotfilesUrl $DotfilesDir
-    if ($LASTEXITCODE -ne 0) { Write-Fail "could not clone dotfiles"; exit 1 }
+    $cloneExit = $LASTEXITCODE
+    Remove-Item Env:GIT_SSH_COMMAND
+    if ($cloneExit -ne 0) { Write-Fail "could not clone dotfiles over ssh: this machine's key must be registered with GitHub first (its setup guide's key step)"; exit 1 }
     Write-Ok "cloned dotfiles"
-    Add-Manual "dotfiles remote is https; switch to ssh to push from this machine"
 }
 
 # %%

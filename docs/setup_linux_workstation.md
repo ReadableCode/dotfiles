@@ -1,22 +1,136 @@
 # Setup Linux Workstation
 
-## Start here: run bootstrap
+Every step is written out here, in the order to do it, the same order as
+[setup_mac_workstation.md](./setup_mac_workstation.md). The sections after the
+steps are the detail they link to.
 
-Install the OS first (below), then one command takes it to cloned, synced, deployed and
-packaged. It is idempotent, so it doubles as a repair tool on a machine that already
-works:
+## On a machine that is already set up
+
+Do these first, then commit and push, so the new machine finds itself in the
+repos on its first deploy.
+
+1. Pick its name. Every host-specific file is chosen by the short hostname.
+2. Add its record to the host inventory, `<context>_hosts.json` in the
+   credentials repo of the context that owns it: `name`, `contexts`, `user`,
+   `os`, `aliases`, `hardware`, plus the optional blocks it should act on
+   (`updater`, `tailscale`, `remote_desktop`). `hostname` (its address) is
+   added once the machine has a fixed address. See
+   [repo_context_credentials.md](./repo_context_credentials.md).
+3. Add its VS Code workspace files: `vscode/workspace.<host>.code-workspace`,
+   and `vscode/workspace.<context>.<host>.code-workspace` in each other
+   context's credentials repo. Copy them from a machine that holds the same
+   repos, without that machine's thread worktree folders and without any path
+   to a volume the new machine will not have. See
+   [setup_vscode.md](./setup_vscode.md#workspace-files).
+4. Add its name to the `hosts:` lists it belongs in: the `<context>_repos.yaml`
+   files (which repos it clones) and the overlay manifests (which entries
+   deploy to it). Search those files for the machine it mirrors and add the new
+   name beside it.
+5. Run `gitpullall` on the machine that draws the deployment map and read the
+   new machine's column in `generated/deploy_map.txt`: it lists what the new
+   machine will receive ([repo_deploy_configs.md](./repo_deploy_configs.md)).
+
+## On the new machine
+
+The order is by what each step needs: the OS, a way in for a machine that is
+already set up, the repos and the apps they install, the browsers, every
+sign-in, then the rest.
+
+### 1. Install the OS
+
+Per distro: [Install OS](#install-os). A Raspberry Pi gets its name, ssh and
+user from Imager's advanced options, which covers steps 2 and 3.
+
+### 2. Name it
+
+Every host-specific file is chosen by the hostname, so a deploy under the
+wrong name skips them:
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh)" bootstrap
+sudo hostnamectl set-hostname <name>
 ```
 
-Add `--dry-run` first to see what it would do without changing anything, and
-`--credentials <ssh-url>` (repeatable) to clone the credentials repos — their URLs are
-not in this public repo, see `notes/cloning_credentials_repos.md` in the personal credentials
-repo.
+### 3. Turn on the ssh server
 
-Bootstrap installs git, uv and claude code if missing, clones dotfiles to `~/GitHub`, runs `uv sync`,
-`clone_repos.py`, `sync_python_envs.py` and `deploy_configs.py`, then installs packages
+Per distro: [OpenSSH Server](#openssh-server).
+
+### 4. Authorize a set-up machine's key on it
+
+On a machine that is already set up, once:
+
+```bash
+ssh-copy-id <user>@<address>
+```
+
+It asks whether to trust the new machine (yes) and then for its account
+password. Check that no password is asked any more:
+
+```bash
+ssh <user>@<address> hostname
+```
+
+From here every terminal step below can be run from that machine over ssh.
+
+### 5. Give it a fixed address
+
+Reserve the address the machine has now, so it keeps it. The router asks for
+two values, which the machine prints:
+
+```bash
+ip -br -4 addr    # the address it has now, per network port
+ip -br link       # each port's hardware (MAC) address
+```
+
+In the router's app or admin page, open the DHCP reservations (also called
+static leases or reserved addresses) and add one with that hardware address
+and that address. Then, on the set-up machine, put it in the machine's
+inventory record as `"hostname": "<address>"` (`<context>_hosts.json`) and
+commit and push that credentials repo. The ssh and vnc aliases on every
+machine use it from their next pull.
+
+### 6. Make its own ssh key and register it
+
+On the new machine. Press Enter at each prompt to accept the defaults:
+
+```bash
+ssh-keygen -t rsa -b 4096
+cat ~/.ssh/id_rsa.pub
+```
+
+Register the public key (the line `cat` printed) in two places:
+
+- **GitHub**, from the set-up machine, whose browser is already signed in.
+  Print the key there with `ssh <user>@<address> cat .ssh/id_rsa.pub`, then in
+  its browser: profile picture → Settings → SSH and GPG keys → New SSH key,
+  paste it. Bootstrap clones dotfiles over ssh with this key.
+- **`~/.ssh/authorized_keys` on each machine that hosts a credentials repo**,
+  from the set-up machine, once per host:
+
+  ```bash
+  ssh <user>@<address> 'cat ~/.ssh/id_rsa.pub' | ssh <user>@<hub> 'cat >> ~/.ssh/authorized_keys'
+  ```
+
+  Those hosts and the clone URLs are in `notes/cloning_credentials_repos.md`
+  in the personal credentials repo.
+
+### 7. Run bootstrap
+
+On the new machine. First see what it would do:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh)" bootstrap --dry-run
+```
+
+Then run it, with one `--credentials <ssh-url>` per credentials repo:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh)" bootstrap --credentials <ssh-url> --credentials <ssh-url>
+```
+
+It installs git, uv and Claude Code if missing, clones dotfiles to `~/GitHub`
+over ssh with the key from step 6 (without that key it stops there), clones
+the credentials repos and every repo they list for this machine, runs `uv
+sync`, `sync_python_envs.py` and `deploy_configs.py`, then installs packages
 with whichever manager the machine has:
 
 | Machine | List in `app_lists/base_app_lists.yaml` | Installer |
@@ -28,15 +142,123 @@ with whichever manager the machine has:
 
 Each reports what is already installed and prompts once for the rest.
 
-**What bootstrap does not do**, and you still need:
+It is idempotent, so run it again any time: it changes nothing that is already
+right. It does not change desktop settings or sign in to anything.
 
-- install the OS itself (next section)
-- `app_lists/linux_apps_non_apt.md`: the VS Code repo on Fedora and GPU drivers for
-  Parsec
-- desktop environment settings: display, keyboard, power, autostart
-- ssh keys for pushing (bootstrap clones dotfiles over https)
+### 8. Open a new terminal and check
 
-The rest of this page is the reference detail behind those steps.
+A new terminal loads the deployed shell config. Then:
+
+```bash
+gitpullall --check
+```
+
+It reports anything still behind or undeployed and changes nothing.
+
+### 9. Browsers
+
+Per distro: [Install Chrome](#install-chrome). Sign in to each profile and turn
+on sync. Which account goes in which browser, under which name and folder, is
+in `notes/browser_profiles.md` in the personal credentials repo.
+
+### 10. Make the keys its contexts name for their own repos
+
+A context whose repos do not use the machine's default key names the key they
+use as `ssh_key:` in its `<context>_repos.yaml`. Bootstrap could not clone
+those repos, because their keys did not exist yet.
+
+1. List the keys:
+
+   ```bash
+   grep -h 'ssh_key: ~' ~/GitHub/*_credentials/*_repos.yaml
+   ```
+
+2. Make each one at the path the list shows. Press Enter twice for no
+   passphrase:
+
+   ```bash
+   ssh-keygen -t rsa -b 4096 -f ~/.ssh/<key name>
+   cat ~/.ssh/<key name>.pub
+   ```
+
+3. Register each public key with that context's git host, in the browser
+   profile of that context from step 9:
+   - GitHub: profile picture → Settings → SSH and GPG keys → New SSH key. If
+     the organization signs in through single sign-on, then click **Configure
+     SSO** beside the new key and authorize it for the organization.
+   - Bitbucket: the gear → Personal Bitbucket settings → SSH keys → Add key.
+   - Any other host has the same setting under the account's SSH keys.
+4. Test each one. The host greets the account by name:
+
+   ```bash
+   ssh -i ~/.ssh/<key name> -o IdentitiesOnly=yes -T git@github.com
+   ssh -i ~/.ssh/<key name> -o IdentitiesOnly=yes -T git@bitbucket.org
+   ```
+
+5. Clone those contexts' repos and deploy what rides on them:
+
+   ```bash
+   gitpullall
+   ```
+
+### 11. Tailscale
+
+Sign in to Tailscale. A machine whose inventory record has a
+`tailscale.advertise_routes` list advertises those routes on its next
+`gitpullall`. A route is unused until it is approved, once per machine:
+
+1. Open the Tailscale admin console, <https://login.tailscale.com/admin/machines>.
+2. On this machine's row: the three-dot menu → **Edit route settings** → tick
+   the subnet → **Save**.
+3. Same menu → **Disable key expiry**, so the router does not drop off the
+   tailnet when its key ages out.
+
+How subnet routers and name resolution work:
+[setup_tailscale.md](./setup_tailscale.md).
+
+### 12. Apps a package list cannot install
+
+[linux_apps_non_apt.md](../app_lists/linux_apps_non_apt.md) is the list: the
+VS Code repo on Fedora and GPU drivers for Parsec among them.
+
+### 13. System settings
+
+- Default editor: [Set Default Editor](#set-default-editor).
+- Power and screen locking: [Power Settings](#power-settings-if-laptop), and
+  the lid on a laptop that stays on the desk.
+- Screen sharing on Fedora GNOME: [Screen Sharing](#screen-sharing-fedora-gnome).
+- Swap: [Enable or Disable Swap](#enable-or-disable-swap).
+
+### 14. VS Code
+
+Open this machine's workspace, and each one-context workspace beside it
+(`<name>-<context>.code-workspace`) the same way:
+
+```bash
+code ~/GitHub/<name>.code-workspace
+```
+
+Those files are links into the credentials repos, and the folders inside them
+are paths relative to `~/GitHub`. VS Code has to open the link itself: opened
+as the real file inside a credentials repo, every folder in the workspace is
+broken.
+
+Its settings are already deployed. Extensions are installed by hand; the list
+is in [setup_vscode.md](./setup_vscode.md).
+
+### 15. Complete its inventory record
+
+```bash
+python3 ~/GitHub/dotfiles/src/host_facts.py
+```
+
+Copy the hardware facts it prints into the machine's inventory record, then
+commit and push from the credentials repo.
+
+### 16. Check
+
+`gitpullall --check` on this machine reports nothing to do, and from another
+machine its ssh alias connects.
 
 ## Install OS
 

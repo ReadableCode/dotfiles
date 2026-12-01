@@ -66,7 +66,11 @@ flags meetings that overlap across accounts:
 
 ## Getting started
 
-On a bare machine, the bootstrap scripts do everything:
+On a bare machine, the bootstrap scripts do everything. They clone dotfiles
+over ssh, so the machine's key goes on GitHub first; each platform's setup
+guide in `docs/` (`setup_mac_workstation.md`, `setup_linux_workstation.md`,
+`setup_windows_workstation_personal.md`, `setup_android_termux.md`) has that
+step before bootstrap. Then:
 
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/ReadableCode/dotfiles/master/scripts/bootstrap.sh)" bootstrap
