@@ -400,7 +400,9 @@ Sign in to the App Store, then install the apps no package list carries
   set the mouse's scroll wheel direction to **Standard** in it.
 - **Logitech G HUB**: download the installer from
   <https://www.logitechg.com/innovation/g-hub.html> and run it.
-- **GLKVM** and **WireGuard**: App Store → search for each → **Get**.
+- **GLKVM** and **WireGuard**: App Store → search for each → **Get**. Then
+  turn GLKVM on in System Settings → Privacy & Security → Local Network and
+  reopen it; without that it stops at "Connecting to remote device 99%".
 
 ### 15. Accounts and Full Disk Access
 
