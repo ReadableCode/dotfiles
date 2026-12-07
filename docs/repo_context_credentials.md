@@ -256,7 +256,10 @@ otherwise failed anonymously over https. No token is involved. The checker runs 
 takes `python3` from `PATH`, which on Windows is the Microsoft Store alias
 that only prints an install prompt and killed every commit made from VS Code.
 The framework is looked up in the repo's own `.venv` first
-(each worktree carries one) and on `PATH` second, and a repo that declares a
-config but has no framework installed refuses the commit rather than
+(each worktree carries one, built from its `uv.lock` by
+`src/sync_python_envs.py`). A repo with no `uv.lock` (Pipfile, requirements,
+no Python project) runs it through `uvx pre-commit` instead, from uv's tool
+cache; never from `PATH`, where nothing installs it. A uv project whose venv
+lacks the framework, or a machine without uv, refuses the commit rather than
 skipping its linters. Nothing else guards this: as a rule in an agent memory
 file rather than a hook, it let two leaks reach commits anyway.

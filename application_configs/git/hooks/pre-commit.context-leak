@@ -30,10 +30,14 @@ TOP="$(git rev-parse --show-toplevel)"
 # A repo that uses the pre-commit framework keeps its own checks: this file
 # replaced the hook `pre-commit install` wrote, so run the framework on the
 # staged files exactly as that hook would have. The framework is a dev
-# dependency, so it lives in the repo's own venv, not on PATH; look there
-# first (a worktree has its own .venv beside its own .pre-commit-config.yaml),
-# then on PATH. Fails closed like the hook it replaced: no framework, no
-# commit, so a missing linter is red rather than silently skipped.
+# dependency, so it lives in the repo's own venv (sync_python_envs builds it
+# from the repo's uv.lock; a worktree has its own .venv beside its own
+# .pre-commit-config.yaml). A repo with no uv project (Pipfile, requirements,
+# nothing) has no such venv, so the framework runs through uvx from uv's tool
+# cache instead; uv is a base app on every machine, and each hook stays pinned
+# by its rev in the config. Never PATH: nothing installs pre-commit there.
+# Fails closed like the hook it replaced: no framework, no commit, so a
+# missing linter is red rather than silently skipped.
 if [ -f "$TOP/.pre-commit-config.yaml" ]; then
     # pre-commit clones its hook repos into its own cache, which does not carry
     # this checkout's core.sshCommand, so a private hook repo in the checkout's
@@ -50,12 +54,15 @@ if [ -f "$TOP/.pre-commit-config.yaml" ]; then
         GIT_CONFIG_VALUE_0="https://github.com/$ORG/"
         export GIT_SSH_COMMAND GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
     fi
-    for PRE_COMMIT in "$TOP/.venv/bin/pre-commit" "$TOP/.venv/Scripts/pre-commit.exe" "$(command -v pre-commit 2>/dev/null)"; do
-        if [ -n "$PRE_COMMIT" ] && [ -x "$PRE_COMMIT" ]; then
+    for PRE_COMMIT in "$TOP/.venv/bin/pre-commit" "$TOP/.venv/Scripts/pre-commit.exe"; do
+        if [ -x "$PRE_COMMIT" ]; then
             cd "$TOP" && exec "$PRE_COMMIT" run
         fi
     done
-    echo "pre-commit: $TOP has a .pre-commit-config.yaml but pre-commit is not installed (looked in $TOP/.venv and on PATH); run 'uv sync' so its own checks can run" >&2
+    if [ ! -f "$TOP/uv.lock" ] && UVX="$(command -v uvx 2>/dev/null)"; then
+        cd "$TOP" && exec "$UVX" pre-commit run
+    fi
+    echo "pre-commit: $TOP has a .pre-commit-config.yaml but no framework to run it (no $TOP/.venv/bin/pre-commit; uvx is used only when the repo has no uv.lock); run 'uv sync', or install uv" >&2
     exit 1
 fi
 exit 0
