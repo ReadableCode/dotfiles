@@ -352,6 +352,18 @@ def scope_existing_checkout(entry, dest, list_only):
     return 0
 
 
+def narrow():
+    """Only the fetch-scope pass over this host's existing checkouts (``--narrow``); prints nothing when all match."""
+    hostname = get_uppercase_hostname()
+    entries = member_entries(load_repo_entries(), hostname)
+    failures = 0
+    for entry in entries:
+        dest = clone_dest(entry)
+        if entry_matches_host(entry, hostname) and os.path.isdir(dest):
+            failures += scope_existing_checkout(entry, dest, list_only=False)
+    return 1 if failures else 0
+
+
 def run(list_only=False, assume_yes=False):
     hostname = get_uppercase_hostname()
     entries = member_entries(load_repo_entries(), hostname)
@@ -418,7 +430,14 @@ def main():
     )
     parser.add_argument("--list", action="store_true", help="only report which configured repos are missing")
     parser.add_argument("--yes", action="store_true", help="clone every missing repo without prompting")
+    parser.add_argument(
+        "--narrow",
+        action="store_true",
+        help="only bring existing checkouts to the fetch scope their branches: list declares (run before the pull)",
+    )
     args = parser.parse_args()
+    if args.narrow:
+        return narrow()
     return run(list_only=args.list, assume_yes=args.yes)
 
 

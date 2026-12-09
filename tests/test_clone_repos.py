@@ -226,3 +226,18 @@ def test_list_mode_reports_the_narrowing_without_doing_it(wide_clone, capsys):
 def test_invalid_branches_are_rejected():
     with pytest.raises(ValueError, match="invalid branches"):
         clone_repos.validate_entry({"name": "x", "provider": "github", "org": "o", "branches": "main"}, "p")
+
+
+def test_narrow_only_narrows_existing_checkouts_and_offers_no_clones(git_dir, monkeypatch, wide_clone):
+    write_repos_config(
+        str(git_dir / "acme_credentials"),
+        "acme",
+        {
+            "defaults": {"provider": "github", "org": "acme"},
+            "repos": [{"name": "clone", "dir": str(wide_clone), "branches": ["main"]}, {"name": "never-cloned"}],
+        },
+    )
+    monkeypatch.setattr(clone_repos, "get_uppercase_hostname", lambda: "ANYBOX")
+    monkeypatch.setattr(clone_repos, "clone_repo", lambda entry: pytest.fail("offered a clone"))
+    assert clone_repos.narrow() == 0
+    assert "feature-a" not in git(wide_clone, "branch", "-r")

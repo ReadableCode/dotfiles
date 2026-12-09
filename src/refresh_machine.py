@@ -45,6 +45,8 @@ HELP_PAGE = """# refresh_machine
 ## what happens
 
 1. pull every repo under `$gitDir` at the same time
+   first, a repo whose `<context>_repos.yaml` entry lists `branches:` is set to fetch only those and the tags
+   runs `src/clone_repos.py --narrow`
    a repo it cannot pull is tagged `WIP PROTECTED`, `FAILED` or `AUTH REQUIRED`, left as it is, and counted in a warning
    runs `go_apps/git_puller -path $gitDir -r`
    when the pull moves dotfiles, the run starts again from the code it just pulled, so a fix applies on this run
@@ -144,6 +146,7 @@ class Step:
     pull: bool = False  # stream the output and count the repos git_puller could not pull
     action: object = None  # python-implemented step: action(out) -> exit code
     family: str = ""  # which report lines the closing page sums up for this step (refresh_report.py)
+    before: object = None  # pull steps: argv run first, when its tool is on PATH; a failure only warns
 
 
 def resolve_git_dir(environ, script_path=__file__):
@@ -414,7 +417,10 @@ def build_steps(
         return check_steps(git_dir, dotfiles, windows, powershell, packages, pull_only)
 
     puller = git_puller_binary(git_dir, system, machine)
-    steps = [Step("pulling every repo", [puller, "-path", git_dir, "-r"], pull=True, family="pull")]
+    # The fetch scopes narrow before the pull, so a repo declared with
+    # `branches:` never downloads the branches it no longer wants.
+    narrow = uv_python(dotfiles, "clone_repos.py", "--narrow")
+    steps = [Step("pulling every repo", [puller, "-path", git_dir, "-r"], pull=True, family="pull", before=narrow)]
     if pull_only:
         return steps
 
@@ -770,6 +776,11 @@ def execute(
             if step.action is not None:
                 code = step.action(out)
             elif step.pull:
+                if step.before and not which(step.before[0]):
+                    note = f"   {step.before[0]} is not installed, so the fetch scopes were not narrowed first"
+                    out.write(paint(note, "amber", color) + "\n")
+                elif step.before and run(step.before):
+                    out.write(paint("   narrowing the fetch scopes failed; pulling anyway", "amber", color) + "\n")
                 make_executable(step.argv[0])
                 code, unpulled = pull(step.argv, out)
                 if unpulled:
