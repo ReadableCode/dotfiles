@@ -60,6 +60,8 @@ brew:
   - tlrc  # the official tldr client; installs the `tldr` command
   - tmux
   - tree
+  # typst: the PDF engine pandoc renders markdown through (--pdf-engine=typst)
+  - typst
   - uv
   - wget
   - yq
