@@ -169,3 +169,60 @@ def test_a_repo_cloned_while_the_prompt_waits_is_not_a_failure(git_dir, monkeypa
     monkeypatch.setattr(clone_repos, "clone_repo", lambda entry: pytest.fail("cloned over an existing checkout"))
     assert clone_repos.run() == 0
     assert "acme-app was cloned meanwhile" in capsys.readouterr().out
+
+
+# %%
+# Fetch scope #
+
+
+def git(cwd, *args):
+    return clone_repos.subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout
+
+
+@pytest.fixture
+def wide_clone(tmp_path):
+    """A clone of a repo with main, two other branches and a tag on one of them, fetching every branch."""
+    origin = tmp_path / "origin"
+    git(tmp_path, "init", "-q", "-b", "main", str(origin))
+    git(origin, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "one")
+    for branch in ("feature-a", "feature-b"):
+        git(origin, "checkout", "-q", "-b", branch, "main")
+        git(origin, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", branch)
+    git(origin, "tag", "v1", "feature-a")
+    git(origin, "checkout", "-q", "main")
+    clone = tmp_path / "clone"
+    git(tmp_path, "clone", "-q", str(origin), str(clone))
+    return clone
+
+
+def test_an_entry_without_branches_is_never_touched(wide_clone):
+    assert clone_repos.fetch_scope_drift({"name": "x"}, str(wide_clone)) is None
+    assert clone_repos.narrow_fetch({"name": "x"}, str(wide_clone)) is None
+    assert "feature-a" in git(wide_clone, "branch", "-r")
+
+
+def test_narrow_fetch_keeps_the_declared_branches_and_every_tag(wide_clone):
+    entry = {"name": "x", "branches": ["main"]}
+    assert clone_repos.narrow_fetch(entry, str(wide_clone)) == 2
+    assert git(wide_clone, "config", "--get-all", "remote.origin.fetch").split() == [
+        "+refs/heads/main:refs/remotes/origin/main"
+    ]
+    assert git(wide_clone, "branch", "-r").split() == ["origin/HEAD", "->", "origin/main", "origin/main"]
+    git(wide_clone, "tag", "-d", "v1")
+    git(wide_clone, "fetch", "-q")
+    assert "v1" in git(wide_clone, "tag").split()
+    assert "feature-a" not in git(wide_clone, "branch", "-r")
+    # a second run finds nothing to do
+    assert clone_repos.narrow_fetch(entry, str(wide_clone)) is None
+
+
+def test_list_mode_reports_the_narrowing_without_doing_it(wide_clone, capsys):
+    entry = {"name": "x", "branches": ["main"]}
+    assert clone_repos.scope_existing_checkout(entry, str(wide_clone), list_only=True) == 0
+    assert "would narrow to main" in capsys.readouterr().out
+    assert "feature-a" in git(wide_clone, "branch", "-r")
+
+
+def test_invalid_branches_are_rejected():
+    with pytest.raises(ValueError, match="invalid branches"):
+        clone_repos.validate_entry({"name": "x", "provider": "github", "org": "o", "branches": "main"}, "p")
