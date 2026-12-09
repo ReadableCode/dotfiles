@@ -260,7 +260,9 @@ def calendar_search_events(
     description=(
         "Create a calendar event. start/end are RFC3339 timestamps for timed events "
         "(2026-08-27T10:00:00-05:00) or YYYY-MM-DD for all-day ones. attendees is a list of email addresses. "
-        "send_updates: none (default, no invite mail), all, or externalOnly."
+        "send_updates: none (default, no invite mail), all, or externalOnly. out_of_office makes it an "
+        "Out of office event on a primary calendar, declining only new conflicting invitations; Google requires "
+        "timed start/end for those, so span midnight to midnight for whole days."
     )
 )
 def calendar_create_event(
@@ -272,9 +274,15 @@ def calendar_create_event(
     attendees: list[str] = [],
     calendar_id: str = "primary",
     send_updates: str = "none",
+    out_of_office: bool = False,
     source: str = "",
 ) -> dict:
     fields: dict = {"send_updates": send_updates}
+    if out_of_office:
+        if len(start) == 10 or len(end) == 10:
+            raise ValueError("out_of_office events need timed start/end; Google refuses all-day ones")
+        fields["eventType"] = "outOfOffice"
+        fields["outOfOfficeProperties"] = {"autoDeclineMode": "declineOnlyNewConflictingInvitations"}
     if description:
         fields["description"] = description
     if location:

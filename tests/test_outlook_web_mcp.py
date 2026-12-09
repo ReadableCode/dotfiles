@@ -269,6 +269,18 @@ def test_a_created_event_is_sent_in_utc_busy_with_no_reminder(monkeypatch):
     assert (body["ShowAs"], body["IsReminderOn"], "Attendees" in body) == ("Busy", False, False)
 
 
+def test_create_marks_an_all_day_event_out_of_office(monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        otools, "request", lambda account, method, url, body=None, headers=None: sent.append(body) or body
+    )
+    monkeypatch.setattr(otools, "serialize_event", lambda account, calendar_id, item: item)
+    otools.calendar_create_event(ACCOUNT, "CAL", "Out of office", "2027-02-22", "2027-02-27", show_as="Oof")
+    assert (sent[0]["ShowAs"], sent[0]["IsAllDay"]) == ("Oof", True)
+    with pytest.raises(ValueError, match="show_as must be one of"):
+        otools.calendar_create_event(ACCOUNT, "CAL", "x", "2027-02-22", "2027-02-27", show_as="Away")
+
+
 def test_update_and_delete_refuse_a_meeting(monkeypatch):
     meeting = {"Attendees": [{"EmailAddress": {"Address": "a@acme.test"}}], "Type": "SingleInstance"}
     monkeypatch.setattr(otools, "request", lambda *args, **kwargs: meeting)

@@ -176,15 +176,23 @@ def calendar_get_event(event_id: str, account: str = "") -> dict:
 
 @tool(
     description=(
-        "Create an event of your own: busy, no attendees, no reminder, so nothing is sent. start / end are ISO "
-        "timestamps (2026-10-01T10:00:00-05:00) or YYYY-MM-DD for all-day with an exclusive end. Returns the event."
+        "Create an event of your own: no attendees, no reminder, so nothing is sent. start / end are ISO "
+        "timestamps (2026-10-01T10:00:00-05:00) or YYYY-MM-DD for all-day with an exclusive end. show_as is Busy "
+        "(default), Free, Tentative, Oof (out of office) or WorkingElsewhere. Returns the event."
     )
 )
 def calendar_create_event(
-    calendar_id: str, summary: str, start: str, end: str, location: str = "", description: str = "", account: str = ""
+    calendar_id: str,
+    summary: str,
+    start: str,
+    end: str,
+    location: str = "",
+    description: str = "",
+    show_as: str = "Busy",
+    account: str = "",
 ) -> dict:
     return otools.calendar_create_event(
-        _account(account), calendar_id, summary, start, end, location=location, description=description
+        _account(account), calendar_id, summary, start, end, location=location, description=description, show_as=show_as
     )
 
 

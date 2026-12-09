@@ -253,3 +253,16 @@ def test_main_auth_names_the_configured_drives_on_a_miss(monkeypatch):
     monkeypatch.setattr(google_mcp, "_drives", lambda: [{"name": "acme_drive"}])
     with pytest.raises(ValueError, match="configured drives: acme_drive"):
         google_mcp.main(["--auth", "nope"])
+
+
+def test_create_event_out_of_office_sets_the_event_type(monkeypatch):
+    sent = []
+    monkeypatch.setattr(google_mcp, "_source", lambda source: "src")
+    monkeypatch.setattr(google_mcp.gtools, "calendar_create_event", lambda *args, **fields: sent.append(fields) or {})
+    google_mcp.calendar_create_event(
+        "Out of office", "2027-02-22T00:00:00-06:00", "2027-02-27T00:00:00-06:00", out_of_office=True
+    )
+    assert sent[0]["eventType"] == "outOfOffice"
+    assert sent[0]["outOfOfficeProperties"] == {"autoDeclineMode": "declineOnlyNewConflictingInvitations"}
+    with pytest.raises(ToolError, match="timed start/end"):
+        google_mcp.calendar_create_event("Out of office", "2027-02-22", "2027-02-27", out_of_office=True)

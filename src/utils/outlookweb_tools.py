@@ -495,12 +495,17 @@ def _time_body(start, end):
     }
 
 
-def calendar_create_event(account, calendar_id, summary, start, end, location="", description=""):
-    """One event of your own, busy, with no attendees and no reminder, so nothing is sent to anyone."""
+SHOW_AS = ("Free", "Tentative", "Busy", "Oof", "WorkingElsewhere")
+
+
+def calendar_create_event(account, calendar_id, summary, start, end, location="", description="", show_as="Busy"):
+    """One event of your own, with no attendees and no reminder, so nothing is sent to anyone."""
+    if show_as not in SHOW_AS:
+        raise ValueError(f"show_as must be one of {SHOW_AS}")
     body = {
         "Subject": summary,
         **_time_body(start, end),
-        "ShowAs": "Busy",
+        "ShowAs": show_as,
         "IsReminderOn": False,
         "Body": {"ContentType": "Text", "Content": description},
     }

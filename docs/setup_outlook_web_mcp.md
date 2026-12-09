@@ -88,5 +88,6 @@ caller switches by changing the server: `list_accounts`,
 - Message ids are the server's strings, not Mail.app row numbers.
 - Mail search is the server's own (whole bodies included).
 - Every read is live, so `last_synced` on a calendar is always now.
-- Created events are busy, with no attendees and no reminder; update and
-  delete refuse meetings with attendees and recurring series.
+- Created events have no attendees and no reminder, and show as busy unless
+  `show_as` says otherwise (Free, Tentative, Oof, WorkingElsewhere); update
+  and delete refuse meetings with attendees and recurring series.
