@@ -124,6 +124,11 @@ def validate_entry(entry, path):
         value = entry.get(field)
         if value is not None and (not isinstance(value, list) or not all(isinstance(h, str) for h in value)):
             raise ValueError(f"Repos entry '{name}' in {path} has an invalid {field} filter (must be a list of names)")
+    branches = entry.get("branches")
+    if branches is not None and (
+        not isinstance(branches, list) or not branches or not all(isinstance(b, str) and b for b in branches)
+    ):
+        raise ValueError(f"Repos entry '{name}' in {path} has invalid branches (must be a non-empty list of names)")
 
 
 def validate_entry_hosts(entries):
@@ -207,7 +212,10 @@ def clone_repo(entry):
     ssh = ssh_command(entry)
     if ssh:
         env["GIT_SSH_COMMAND"] = ssh
-    result = subprocess.run(["git", "clone", url, dest], env=env)
+    command = ["git", "clone", url, dest]
+    if entry.get("branches"):
+        command[2:2] = ["--single-branch", "--branch", entry["branches"][0]]
+    result = subprocess.run(command, env=env)
     if result.returncode != 0:
         return False
     if ssh:
@@ -216,7 +224,64 @@ def clone_repo(entry):
         subprocess.run(["git", "-C", dest, "config", "user.name", entry["git_user_name"]], check=True)
     if entry.get("git_user_email"):
         subprocess.run(["git", "-C", dest, "config", "user.email", entry["git_user_email"]], check=True)
+    if entry.get("branches"):
+        narrow_fetch(entry, dest)
     return True
+
+
+# %%
+# Fetch scope #
+
+
+def git_output_lines(dest, *args):
+    """Lines a read-only git command prints; empty when it prints nothing (an unset config key exits 1)."""
+    result = subprocess.run(["git", "-C", dest, *args], capture_output=True, text=True)
+    return [line for line in result.stdout.splitlines() if line]
+
+
+def fetch_scope_drift(entry, dest):
+    """
+    What separates this checkout from the fetch scope its ``branches:`` list
+    declares (those branches plus every tag), or None when it already matches.
+    An entry without ``branches:`` keeps git's default and is never touched.
+    """
+    branches = entry.get("branches")
+    if not branches:
+        return None
+    wanted = [f"+refs/heads/{branch}:refs/remotes/origin/{branch}" for branch in branches]
+    keep = {f"refs/remotes/origin/{branch}" for branch in branches} | {"refs/remotes/origin/HEAD"}
+    stale = [
+        ref
+        for ref in git_output_lines(dest, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/")
+        if ref not in keep
+    ]
+    refspecs_match = git_output_lines(dest, "config", "--get-all", "remote.origin.fetch") == wanted
+    tags_match = git_output_lines(dest, "config", "--get", "remote.origin.tagOpt") == ["--tags"]
+    if refspecs_match and tags_match and not stale:
+        return None
+    return {"wanted": wanted, "stale": stale}
+
+
+def narrow_fetch(entry, dest):
+    """
+    Point origin at the declared branches plus all tags, drop the
+    remote-tracking refs outside them, and gc so the objects only those refs
+    held leave the disk. Local branches and their history are untouched.
+    Returns the number of remote-tracking refs dropped, or None when the
+    checkout already matched.
+    """
+    drift = fetch_scope_drift(entry, dest)
+    if drift is None:
+        return None
+    subprocess.run(["git", "-C", dest, "config", "--unset-all", "remote.origin.fetch"])
+    for refspec in drift["wanted"]:
+        subprocess.run(["git", "-C", dest, "config", "--add", "remote.origin.fetch", refspec], check=True)
+    subprocess.run(["git", "-C", dest, "config", "remote.origin.tagOpt", "--tags"], check=True)
+    if drift["stale"]:
+        deletes = "".join(f"delete {ref}\n" for ref in drift["stale"])
+        subprocess.run(["git", "-C", dest, "update-ref", "--stdin"], input=deletes, text=True, check=True)
+        subprocess.run(["git", "-C", dest, "gc", "--prune=now", "--quiet"], check=True)
+    return len(drift["stale"])
 
 
 def describe(entry):
@@ -259,6 +324,46 @@ def member_entries(entries, hostname):
     return [entry for entry in entries if entry["_context"] not in skipped_contexts]
 
 
+def scope_existing_checkout(entry, dest, list_only):
+    """
+    Bring an existing checkout to its declared fetch scope (``--list`` only
+    reports it). No prompt: the repos file is the decision, and nothing
+    dropped is work of this machine's own. Returns 1 on a git failure, else 0.
+    """
+    drift = fetch_scope_drift(entry, dest)
+    if drift is None:
+        return 0
+    scope = ", ".join(entry["branches"])
+    if list_only:
+        stale = len(drift["stale"])
+        print(
+            paint(
+                f"{entry['name']}: fetch would narrow to {scope} and tags, dropping {stale} remote branches", "yellow"
+            )
+        )
+        return 0
+    try:
+        dropped = narrow_fetch(entry, dest)
+    except subprocess.CalledProcessError as error:
+        print(paint(f"  FAILED to narrow {entry['name']}'s fetch: {error}", "red"))
+        refresh_report.record("clone.failed", entry["name"])
+        return 1
+    print(paint(f"{entry['name']}: fetch narrowed to {scope} and tags, dropped {dropped} remote branches", "green"))
+    return 0
+
+
+def narrow():
+    """Only the fetch-scope pass over this host's existing checkouts (``--narrow``); prints nothing when all match."""
+    hostname = get_uppercase_hostname()
+    entries = member_entries(load_repo_entries(), hostname)
+    failures = 0
+    for entry in entries:
+        dest = clone_dest(entry)
+        if entry_matches_host(entry, hostname) and os.path.isdir(dest):
+            failures += scope_existing_checkout(entry, dest, list_only=False)
+    return 1 if failures else 0
+
+
 def run(list_only=False, assume_yes=False):
     hostname = get_uppercase_hostname()
     entries = member_entries(load_repo_entries(), hostname)
@@ -266,28 +371,29 @@ def run(list_only=False, assume_yes=False):
         print(paint("No repos declared for this machine's contexts; nothing to clone.", "dim"))
         return 0
     missing = []
+    failures = 0
     for entry in entries:
         if not entry_matches_host(entry, hostname):
             continue
         dest = clone_dest(entry)
         if os.path.isdir(dest):
+            failures += scope_existing_checkout(entry, dest, list_only)
             continue
         missing.append(entry)
 
     if not missing:
         print(paint(f"All {len(entries)} configured repos for this host are already cloned.", "green"))
-        return 0
+        return 1 if failures else 0
 
     print(paint(f"Repos configured for this host but not cloned under {GIT_DIR}:", "cyan"))
     for entry in missing:
         print(f"  {describe(entry)}")
     if list_only:
-        return 0
+        return 1 if failures else 0
     if not assume_yes and not sys.stdin.isatty():
         print(paint("stdin is not a terminal; skipping clone prompts (run src/clone_repos.py directly).", "yellow"))
-        return 0
+        return 1 if failures else 0
 
-    failures = 0
     for entry in missing:
         if assume_yes:
             answer = "y"
@@ -324,7 +430,14 @@ def main():
     )
     parser.add_argument("--list", action="store_true", help="only report which configured repos are missing")
     parser.add_argument("--yes", action="store_true", help="clone every missing repo without prompting")
+    parser.add_argument(
+        "--narrow",
+        action="store_true",
+        help="only bring existing checkouts to the fetch scope their branches: list declares (run before the pull)",
+    )
     args = parser.parse_args()
+    if args.narrow:
+        return narrow()
     return run(list_only=args.list, assume_yes=args.yes)
 
 

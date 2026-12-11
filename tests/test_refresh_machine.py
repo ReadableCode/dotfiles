@@ -133,6 +133,34 @@ def test_execute_warns_about_unpulled_repos_without_failing():
     assert "3 repo(s) could not be pulled" in out.getvalue()
 
 
+def test_the_pull_narrows_the_fetch_scopes_first(tmp_path):
+    steps = refresh_machine.build_steps(make_git_dir(tmp_path), "Darwin", "arm64", pull_only=True)
+    assert steps[0].before[-2:] == [os.path.join(tmp_path, "dotfiles", "src", "clone_repos.py"), "--narrow"]
+    order = []
+
+    def pull(argv, out):
+        order.append("pull")
+        return 0, 0
+
+    out = io.StringIO()
+    failed = refresh_machine.execute(
+        steps, out, False, run=lambda argv: order.append("narrow") or 1, pull=pull, which=lambda n: "x"
+    )
+    assert order == ["narrow", "pull"]
+    assert failed == []
+    assert "narrowing the fetch scopes failed; pulling anyway" in out.getvalue()
+
+
+def test_the_pull_runs_without_uv_and_says_it_did_not_narrow(tmp_path):
+    steps = refresh_machine.build_steps(make_git_dir(tmp_path), "Darwin", "arm64", pull_only=True)
+    out = io.StringIO()
+    failed = refresh_machine.execute(
+        steps, out, False, run=lambda argv: pytest.fail("ran"), pull=lambda argv, o: (0, 0), which=lambda n: None
+    )
+    assert failed == []
+    assert "fetch scopes were not narrowed first" in out.getvalue()
+
+
 def test_execute_reports_a_missing_tool_without_running_the_step():
     steps = [refresh_machine.Step("deploying configs", ["uv", "run"], needs="uv")]
     out = io.StringIO()

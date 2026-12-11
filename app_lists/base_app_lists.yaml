@@ -30,6 +30,9 @@ brew:
   - exiftool
   - fastfetch
   - fd
+  # flock: run a command under a file lock (a work-alike of the Linux tool), for
+  # scripts written for Linux hosts and their tests
+  - flock
   - fzf
   - gdu
   - gh

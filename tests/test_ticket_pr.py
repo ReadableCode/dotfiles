@@ -1171,11 +1171,25 @@ def test_update_pr_needs_something_to_change(monkeypatch, capsys):
         _run_cli(["update-pr", "--repo", "acme/widgets", "--pr", "7"], monkeypatch, capsys)
 
 
-def test_update_pr_bitbucket_state_is_github_only(monkeypatch, capsys):
+def test_update_pr_bitbucket_closed_declines_without_a_put(monkeypatch, capsys):
     monkeypatch.setenv("BITBUCKET_USER", "me@example.com")
     monkeypatch.setenv("BITBUCKET_TOKEN", "tok")
-    with pytest.raises(SystemExit, match="--state is GitHub-only"):
-        _run_cli(["update-pr", "--repo", "bitbucket:ws/slug", "--pr", "7", "--state", "closed"], monkeypatch, capsys)
+    me = {"uuid": "{me}", "display_name": "Me"}
+    pull = _bb_pull(7, "ACME-1 Park me", me, [])
+    declined = dict(pull, state="DECLINED")
+    calls = _record_http(monkeypatch, {"/pullrequests/7": [pull, declined], "/decline": {}})
+    out = _run_cli(["update-pr", "--repo", "bitbucket:ws/slug", "--pr", "7", "--state", "closed"], monkeypatch, capsys)
+    writes = [call for call in calls if call[0] != "GET"]
+    assert writes == [("POST", "https://api.bitbucket.org/2.0/repositories/ws/slug/pullrequests/7/decline", {})]
+    result = json.loads(out.strip().splitlines()[-1])
+    assert result["state"] == "DECLINED" and result["updated"] == ["state"]
+
+
+def test_update_pr_bitbucket_cannot_reopen(monkeypatch, capsys):
+    monkeypatch.setenv("BITBUCKET_USER", "me@example.com")
+    monkeypatch.setenv("BITBUCKET_TOKEN", "tok")
+    with pytest.raises(SystemExit, match="cannot reopen"):
+        _run_cli(["update-pr", "--repo", "bitbucket:ws/slug", "--pr", "7", "--state", "open"], monkeypatch, capsys)
 
 
 def test_update_pr_bitbucket_ready_keeps_the_title_and_requests_no_review(monkeypatch, capsys):

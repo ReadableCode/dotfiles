@@ -2503,7 +2503,8 @@ def cmd_update_pr(args):
     before a design changed describes work that is no longer there, which is
     what a reviewer reads first; this rewrites it in place rather than burying
     a correction in the comments. --state closed parks a PR without merging
-    (the branch and its commits stay); --state open reopens it. --ready takes
+    (the branch and its commits stay; on Bitbucket it declines the PR); --state open
+    reopens it, GitHub only since Bitbucket cannot reopen a declined PR. --ready takes
     a draft out of draft without requesting anyone's review. --label adds
     labels (GitHub only), for a required label the PR was opened without.
     """
@@ -2567,22 +2568,29 @@ def cmd_update_pr(args):
 
 
 def _update_pr_bitbucket(args, repo, body):
-    """update-pr on Bitbucket: one PUT, which needs the title even when it is not changing."""
-    if args.state is not None:
-        raise SystemExit("--state is GitHub-only")
+    """update-pr on Bitbucket: one PUT for the fields, which needs the title even
+    when it is not changing, then --state closed declines the PR (branch and
+    commits stay). Bitbucket cannot reopen a declined PR, so --state open is
+    refused."""
+    if args.state == "open":
+        raise SystemExit("Bitbucket cannot reopen a declined PR; open a new one from the branch")
     headers = bitbucket_headers()
     pull = None if args.dry_run else bb_resolve_pr(repo, headers, args.pr)
     number = pull["id"] if pull else (args.pr or 0)
-    payload = {"title": args.title if args.title is not None else (pull["title"] if pull else "<title>")}
-    updated = ["title"] if args.title is not None else []
-    if body is not None:
-        payload["description"] = body
-        updated.append("body")
-    if args.ready:
-        payload["draft"] = False
-        updated.append("ready")
     url = f"{BITBUCKET_API}/repositories/{repo}/pullrequests/{number}"
-    http_json("PUT", url, headers, payload=payload, dry_run=args.dry_run)
+    updated = ["title"] if args.title is not None else []
+    if args.title is not None or body is not None or args.ready:
+        payload = {"title": args.title if args.title is not None else (pull["title"] if pull else "<title>")}
+        if body is not None:
+            payload["description"] = body
+            updated.append("body")
+        if args.ready:
+            payload["draft"] = False
+            updated.append("ready")
+        http_json("PUT", url, headers, payload=payload, dry_run=args.dry_run)
+    if args.state == "closed":
+        http_json("POST", f"{url}/decline", headers, payload={}, dry_run=args.dry_run)
+        updated.append("state")
     if args.dry_run:
         emit("dry run", {"pr": number, "updated": updated})
         return
@@ -2851,7 +2859,11 @@ def build_parser():
     update_pr.add_argument("--title", help="new title; left alone when omitted")
     update_pr.add_argument("--body", help="new description text")
     update_pr.add_argument("--body-file", help="file containing the new description")
-    update_pr.add_argument("--state", choices=["open", "closed"], help="close a PR without merging, or reopen it")
+    update_pr.add_argument(
+        "--state",
+        choices=["open", "closed"],
+        help="close a PR without merging (declines it on Bitbucket), or reopen it (GitHub only)",
+    )
     update_pr.add_argument("--ready", action="store_true", help="take a draft PR out of draft, requesting no reviews")
     update_pr.add_argument(
         "--label", action="append", default=[], help="label to add, keeping existing ones; repeatable (GitHub only)"
