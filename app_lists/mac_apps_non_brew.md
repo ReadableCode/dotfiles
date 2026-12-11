@@ -17,6 +17,16 @@ Installed from Logitech's own installers, not Homebrew:
 - Logi Options+: <https://www.logitech.com/software/logi-options-plus.html>
 - Logitech G HUB: <https://www.logitechg.com/innovation/g-hub.html>
 
+## Claude Duet
+
+Installed from Anthropic's own DMG, not Homebrew, until a cask exists:
+
+- Claude Duet: <https://claude.com/download> (the macOS button)
+
+When `brew search claude-duet` finds a cask, add it to the `cask:` list that
+names `claude`, reinstall through Homebrew with `brew install --cask --force`
+so it takes over the existing app, and drop this section.
+
 ## App Store apps
 
 - WireGuard
