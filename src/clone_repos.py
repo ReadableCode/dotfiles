@@ -278,8 +278,10 @@ def narrow_fetch(entry, dest):
         subprocess.run(["git", "-C", dest, "config", "--add", "remote.origin.fetch", refspec], check=True)
     subprocess.run(["git", "-C", dest, "config", "remote.origin.tagOpt", "--tags"], check=True)
     if drift["stale"]:
-        deletes = "".join(f"delete {ref}\n" for ref in drift["stale"])
-        subprocess.run(["git", "-C", dest, "update-ref", "--stdin"], input=deletes, text=True, check=True)
+        # Bytes, not text mode: on Windows text mode writes \r\n and git
+        # rejects every line ("expected SP but got: ?").
+        deletes = "".join(f"delete {ref}\n" for ref in drift["stale"]).encode()
+        subprocess.run(["git", "-C", dest, "update-ref", "--stdin"], input=deletes, check=True)
         subprocess.run(["git", "-C", dest, "gc", "--prune=now", "--quiet"], check=True)
     return len(drift["stale"])
 

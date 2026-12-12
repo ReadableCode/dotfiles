@@ -216,6 +216,22 @@ def test_narrow_fetch_keeps_the_declared_branches_and_every_tag(wide_clone):
     assert clone_repos.narrow_fetch(entry, str(wide_clone)) is None
 
 
+def test_narrow_fetch_sends_the_deletes_as_bytes_with_bare_newlines(wide_clone, monkeypatch):
+    real_run = clone_repos.subprocess.run
+    sent = []
+
+    def spy_run(cmd, *args, **kwargs):
+        if "update-ref" in cmd:
+            sent.append(kwargs)
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(clone_repos.subprocess, "run", spy_run)
+    assert clone_repos.narrow_fetch({"name": "x", "branches": ["main"]}, str(wide_clone)) == 2
+    assert len(sent) == 1
+    assert not sent[0].get("text") and isinstance(sent[0]["input"], bytes)
+    assert b"\r" not in sent[0]["input"] and sent[0]["input"].endswith(b"\n")
+
+
 def test_list_mode_reports_the_narrowing_without_doing_it(wide_clone, capsys):
     entry = {"name": "x", "branches": ["main"]}
     assert clone_repos.scope_existing_checkout(entry, str(wide_clone), list_only=True) == 0
