@@ -10,7 +10,7 @@ installed CLIs required. Credentials come from the calling repo's env file:
 Subcommands: create-ticket, get-ticket, search-tickets, add-comment,
 transition-ticket, update-ticket, rank-tickets, create-pr, update-pr, pr-comment, pr-status, rerun-job, job-log,
 dispatch-workflow, workflow-runs, update-branch, request-review, merge-pr, review-queue, pr-diff, pr-review,
-delete-branch-on-merge, archive-repo, repo-visibility, repo-description, activity. get-ticket
+delete-branch-on-merge, create-repo, archive-repo, repo-visibility, repo-description, activity. get-ticket
 returns everything on the ticket in one call (fields, description, every
 comment, every attachment downloaded to disk), so a caller
 never has to go to the Jira API on its own; search-tickets runs a JQL query
@@ -2632,6 +2632,42 @@ def cmd_archive_repo(args):
     )
 
 
+def cmd_create_repo(args):
+    """
+    Create an empty GitHub repo, named outright, with its visibility always
+    stated. It goes under the token's own account when the owner is that
+    account, and under the org otherwise. Nothing is pushed: the first commit
+    comes from the local checkout. A dry run assumes the owner is the token's
+    account, since it never learns which account that is.
+    """
+    provider, repo = repo_spec(args.repo)
+    if provider != "github":
+        raise SystemExit("create-repo is GitHub-only")
+    owner, name = repo.split("/", 1)
+    me = http_json("GET", f"{GITHUB_API}/user", github_headers(), dry_run=args.dry_run)
+    if me is None or me.get("login", "").lower() == owner.lower():
+        url = f"{GITHUB_API}/user/repos"
+    else:
+        url = f"{GITHUB_API}/orgs/{owner}/repos"
+    payload = {"name": name, "private": args.visibility == "private", "auto_init": False}
+    if args.description:
+        payload["description"] = args.description
+    result = http_json("POST", url, github_headers(), payload, dry_run=args.dry_run)
+    if args.dry_run:
+        emit("dry run", {"repo": repo, "visibility": args.visibility})
+        return
+    visibility = "private" if result.get("private") else "public"
+    emit(
+        f"{result['full_name']} created, {visibility}",
+        {
+            "repo": result["full_name"],
+            "url": result["html_url"],
+            "ssh_url": result["ssh_url"],
+            "visibility": visibility,
+        },
+    )
+
+
 def cmd_repo_visibility(args):
     """
     Make a GitHub repo private or public. Like archive-repo the repo is always
@@ -2874,6 +2910,12 @@ def build_parser():
     archive.add_argument("--repo", required=True, help="owner/name; always explicit, never taken from the checkout")
     archive.add_argument("--unarchive", action="store_true", help="make an archived repo writable again")
     archive.set_defaults(func=cmd_archive_repo)
+
+    create_repo = sub.add_parser("create-repo", help="create an empty GitHub repo, private or public")
+    create_repo.add_argument("--repo", required=True, help="owner/name; always explicit, never taken from the checkout")
+    create_repo.add_argument("visibility", choices=["private", "public"])
+    create_repo.add_argument("--description", help="one-line repo description")
+    create_repo.set_defaults(func=cmd_create_repo)
 
     visibility = sub.add_parser("repo-visibility", help="make a GitHub repo private or public")
     visibility.add_argument("--repo", required=True, help="owner/name; always explicit, never taken from the checkout")

@@ -1382,6 +1382,55 @@ def test_repo_visibility_needs_the_repo_named_and_is_github_only(monkeypatch, ca
         _run_cli(["repo-visibility", "--repo", "bitbucket:ws/slug", "private"], monkeypatch, capsys)
 
 
+def test_create_repo_dry_run_posts_to_the_user_endpoint(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    out = _run_cli(["--dry-run", "create-repo", "--repo", "acme/widgets", "private"], monkeypatch, capsys)
+    assert "[dry-run] POST https://api.github.com/user/repos" in out
+    assert json.loads(out.strip().splitlines()[-1]) == {"repo": "acme/widgets", "visibility": "private"}
+
+
+def test_create_repo_picks_the_user_or_org_endpoint(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    calls = []
+
+    def fake_http_json(method, url, headers, payload=None, **kwargs):
+        calls.append((method, url, payload))
+        if method == "GET":
+            return {"login": "Acme"}
+        full_name = url.split("/")[-2] + "/" + payload["name"] if "/orgs/" in url else "Acme/" + payload["name"]
+        return {
+            "full_name": full_name,
+            "html_url": f"https://github.com/{full_name}",
+            "ssh_url": f"git@github.com:{full_name}.git",
+            "private": payload["private"],
+        }
+
+    monkeypatch.setattr(ticket_pr, "http_json", fake_http_json)
+    out = _run_cli(["create-repo", "--repo", "acme/widgets", "private"], monkeypatch, capsys)
+    assert json.loads(out.strip().splitlines()[-1])["visibility"] == "private"
+    out = _run_cli(["create-repo", "--repo", "other/gears", "public", "--description", "Gears."], monkeypatch, capsys)
+    assert json.loads(out.strip().splitlines()[-1])["repo"] == "other/gears"
+    assert calls == [
+        ("GET", "https://api.github.com/user", None),
+        ("POST", "https://api.github.com/user/repos", {"name": "widgets", "private": True, "auto_init": False}),
+        ("GET", "https://api.github.com/user", None),
+        (
+            "POST",
+            "https://api.github.com/orgs/other/repos",
+            {"name": "gears", "private": False, "auto_init": False, "description": "Gears."},
+        ),
+    ]
+
+
+def test_create_repo_needs_visibility_and_is_github_only(monkeypatch, capsys):
+    with pytest.raises(SystemExit):
+        _run_cli(["create-repo", "--repo", "acme/widgets"], monkeypatch, capsys)
+    monkeypatch.setenv("BITBUCKET_USER", "me@example.com")
+    monkeypatch.setenv("BITBUCKET_TOKEN", "tok")
+    with pytest.raises(SystemExit, match="GitHub-only"):
+        _run_cli(["create-repo", "--repo", "bitbucket:ws/slug", "private"], monkeypatch, capsys)
+
+
 def test_job_log_dry_run_hits_the_job_logs_endpoint(monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_TOKEN", "t")
     out = _run_cli(
