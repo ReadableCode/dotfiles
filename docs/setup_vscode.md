@@ -62,6 +62,13 @@ Notes:
   copy). After `git pull` on such machines, run
   `deploy_configs.py status` / re-deploy — it inode-checks hard links and
   re-links any that git orphaned.
+- VS Code's own Settings Sync must not sync **Settings**: the deploy owns the
+  file, and Sync writes its cloud copy through the link into the tracked
+  file, dropping comments and the final newline (seen 2026-12-11, logged as
+  "Settings: Updated local settings" in the Settings Sync output). On every
+  machine where Sync is on: Command Palette → **Settings Sync: Configure...**
+  → uncheck **Settings** → OK. Extensions and the rest can stay synced. No
+  settings.json key turns this off; the choice is stored per machine.
 
 ### Workspace files
 
