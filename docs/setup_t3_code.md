@@ -608,9 +608,12 @@ connected to (`apps/web/src/components/ThreadNotificationCoordinator.tsx`
 upstream); only phone push and Live Activities come from the relay. The
 account holds more than the default three (see the tunnel cap
 row under the gaps); the slots go to Fuji, Envy, the work laptops, JasonZephyrus
-(the always-on agent server and dev target), EliteDesk, nukbuntu and RyzenWhite.
-The MacBook and Yoga7i are clients only: a thread
-started on the MacBook is finished there. To move a slot: turn T3 Connect off
+(the always-on agent server and dev target), EliteDesk, nukbuntu, RyzenWhite,
+the MacBook and UltraPocket: 10 of 10 tunnels in use (Manage account → T3
+Connect, 2026-12-12). Yoga7i is a client only. A registered tunnel does not
+make a machine reachable from another machine's agent tools: each server
+keeps its own list of linked environments, and the MacBook was missing from
+Fuji's until linked from a thread. To move a slot: turn T3 Connect off
 on the old host (Settings → Connections), then on any signed-in client open
 the account avatar → **Manage account** → **T3 Connect** and **Deregister**
 it; link the new host and restart its server. After `link`, also run `t3
