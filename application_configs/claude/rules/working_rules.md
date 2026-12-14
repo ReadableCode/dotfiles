@@ -170,6 +170,8 @@ context's own user-level CLAUDE.md.
   with action `settle`; never call a thread settled without that call.
 - Watch a long job with a background Bash that polls a log on the host and
   exits on the event, never with CronCreate or cloud routines.
+- A watcher over ssh exits on the log's end line, never on `pgrep -f`, which
+  matches its own command line.
 - If T3's `preview_snapshot` times out once, take the screenshot with headless
   Chrome (`--headless=new --screenshot=<png> --window-size=W,H`) and a
   throwaway `--user-data-dir`.
