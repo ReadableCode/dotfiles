@@ -23,7 +23,7 @@ and are skipped without it. Neither pass is a superset of the other.
 | `brew_staging` | interrupted cask/keg installs `brew cleanup` cannot see | no |
 | `browser_caches` | Chrome/Edge caches, **skipped while the browser runs** | no |
 | `app_logs` | rotated app logs; the live log is left alone | no |
-| `package_caches` | uv/npm/brew caches, via each tool's own prune | no |
+| `package_caches` | uv/npm/brew caches, via each tool's own prune; first drops uv buckets an older uv wrote | no |
 | `powerlog` | `PerfPowerTelemetry` DB leak, above a 2 GB threshold | yes |
 | `logstore` | unified-logging archive via `log erase`, above 2 GB | yes |
 
@@ -51,6 +51,23 @@ redirects its caches (Envy points `HOMEBREW_CACHE` at an external SSD, see
 redirect is an export. Hardcoding the default paths measured one directory and
 pruned another: a dry run claimed 4.63 GB of internal-disk cache that
 `uv cache prune` would never have touched.
+
+**`uv cache prune` keeps whatever an older uv indexed.** uv names its cache
+buckets `<name>-v<N>` (`wheels-v6`, `wheels-v7`) and bumps N on a format
+change. A uv release reads only its own N, but prune counts every bucket as
+live, so the archives an old `wheels-v6` or `sdists-v9` points at are never
+dangling. On Envy prune freed 0 of an 18 GB cache; removing the superseded
+buckets first, then pruning, took it to 4.8 GB. The step removes a bucket only
+when the same cache holds a newer version of it.
+
+The prune itself waits on uv's cache lock while any `uv run` is alive, and on a
+workstation the MCP servers of every open Claude session are `uv run`
+processes. Before pruning, the step lists every other process holding the
+lock and asks at the terminal whether to stop them; on a yes it stops them and
+prunes with `--force`, on anything else it skips the uv prune. A `uv run` that
+launched the script itself only waits for it, so it is passed over with
+`--force` without asking. A prune still blocked after two minutes is reported,
+not counted.
 
 **Freeing another volume is not freeing this one.** Sizes on a volume other
 than `$HOME`'s are printed but excluded from the total, since the total is

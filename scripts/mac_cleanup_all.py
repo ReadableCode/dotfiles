@@ -356,8 +356,10 @@ def cleanup_app_logs(delete: bool) -> int:
 # its caches (Envy points HOMEBREW_CACHE at an external SSD) that is not the
 # default path under ~. Hardcoding measures one directory and prunes another.
 #
-# The query runs through a login shell because the redirect is an export, and
-# a plain subprocess inherits whatever this script was started from.
+# The query runs through zsh because the redirect is an export in ~/.zshenv,
+# and a plain subprocess inherits whatever this script was started from. Never
+# an interactive shell (-i): it takes the terminal's foreground and does not
+# give it back, so the script is stopped (SIGTTIN) at its next prompt.
 PACKAGE_CACHES = [
     ("uv", ["uv", "cache", "dir"], ["uv", "cache", "prune"]),
     ("npm", ["npm", "config", "get", "cache"], ["npm", "cache", "clean", "--force"]),
@@ -368,7 +370,8 @@ PACKAGE_CACHES = [
 def tool_cache_dir(query: list[str]) -> Path | None:
     """Where the tool itself says its cache is, or None if it cannot say."""
     result = subprocess.run(
-        ["zsh", "-lic", " ".join(query)],
+        ["zsh", "-lc", " ".join(query)],
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         check=False,
@@ -377,6 +380,105 @@ def tool_cache_dir(query: list[str]) -> Path | None:
         return None
     path = result.stdout.strip().splitlines()[-1].strip() if result.stdout.strip() else ""
     return Path(path) if path else None
+
+
+# uv names each cache bucket <name>-v<N> and bumps N when the format changes.
+# A uv release reads only its own N, and `uv cache prune` counts a bucket of
+# any N as live, so an older bucket's index keeps its unpacked archives alive
+# forever. On Envy that pinned 13 GB of an 18 GB cache that prune freed 0 of.
+PRUNE_TIMEOUT_S = 120  # a prune blocked on a lock is reported, not waited on forever
+UV_BUCKET = re.compile(r"^(?P<name>[a-z]+)-v(?P<version>\d+)$")
+
+
+def stale_uv_buckets(cache: Path) -> list[Path]:
+    """Buckets superseded by a newer version of the same bucket in this cache."""
+    newest: dict[str, int] = {}
+    buckets: list[tuple[str, int, Path]] = []
+    for entry in cache.iterdir():
+        match = UV_BUCKET.match(entry.name)
+        if match is None or not entry.is_dir() or entry.is_symlink():
+            continue
+        name, version = match["name"], int(match["version"])
+        buckets.append((name, version, entry))
+        newest[name] = max(version, newest.get(name, version))
+    return sorted(path for name, version, path in buckets if version < newest[name])
+
+
+def remove_stale_uv_buckets(cache: Path, delete: bool) -> None:
+    """Drop superseded buckets so the prune that follows sees their archives as dangling."""
+    stale = stale_uv_buckets(cache)
+    if not stale:
+        return
+    action = "removing" if delete else "would remove"
+    print(f"  {action} superseded uv buckets: {', '.join(p.name for p in stale)}")
+    if delete:
+        for path in stale:
+            remove(path)
+
+
+UV_STOP_WAIT_S = 10  # grace after TERM before KILL
+
+
+def process_command(pid: int) -> str:
+    result = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, check=False)
+    return result.stdout.strip()
+
+
+def own_ancestors() -> set[int]:
+    """This process and its parents: a `uv run` that launched the script is one of them."""
+    pids: set[int] = set()
+    pid = os.getpid()
+    while pid > 1 and pid not in pids:
+        pids.add(pid)
+        result = subprocess.run(["ps", "-p", str(pid), "-o", "ppid="], capture_output=True, text=True, check=False)
+        pid = int(result.stdout.strip() or 0)
+    return pids
+
+
+def uv_lock_holders(cache: Path) -> set[int]:
+    result = subprocess.run(["lsof", "-t", str(cache / ".lock")], capture_output=True, text=True, check=False)
+    return {int(line) for line in result.stdout.split()}
+
+
+def stop_processes(pids: set[int]) -> None:
+    """TERM, then KILL whatever is still alive after the grace period."""
+    for pid in pids:
+        subprocess.run(["kill", "-TERM", str(pid)], capture_output=True, check=False)
+    deadline = time.monotonic() + UV_STOP_WAIT_S
+    alive = set(pids)
+    while alive and time.monotonic() < deadline:
+        time.sleep(0.5)
+        alive = {pid for pid in alive if process_command(pid)}
+    for pid in alive:
+        subprocess.run(["kill", "-KILL", str(pid)], capture_output=True, check=False)
+
+
+def clear_uv_lock(cache: Path) -> list[str] | None:
+    """Extra prune arguments once the cache lock is free, or None if the prune must not run.
+
+    uv waits on its cache lock while any `uv run` is alive, and on a
+    workstation the MCP servers of every open Claude session are `uv run`
+    processes, so a plain prune stalls. The other holders are listed and
+    stopped only on a yes typed at this terminal. A holder among this script's
+    own ancestors (it was started with `uv run`) is only waiting for the
+    script, so --force is safe past it.
+    """
+    ancestors = own_ancestors()
+    holders = uv_lock_holders(cache)
+    others = holders - ancestors
+    if others:
+        print(f"  {len(others)} other uv processes hold the cache lock; the prune cannot run past them:")
+        for pid in sorted(others):
+            print(f"    {pid}  {process_command(pid)}")
+        if not sys.stdin.isatty():
+            print("  not stopping them: no terminal to ask at")
+            return None
+        answer = input("  Stop them so the prune can run? A Claude session loses those tools until restarted. [y/N] ")
+        if answer.strip().lower() not in ("y", "yes"):
+            print("  left running; uv prune skipped")
+            return None
+        stop_processes(others)
+    return ["--force"] if others or holders & ancestors else []
 
 
 def cleanup_package_caches(delete: bool) -> int:
@@ -406,10 +508,25 @@ def cleanup_package_caches(delete: bool) -> int:
         if not delete:
             total += before if counts else 0
             print(f"would run: {' '.join(command)} — {label} cache is {human(before)}{where} (upper bound)")
+            if label == "uv":
+                remove_stale_uv_buckets(path, delete)
             continue
 
         print(f"running: {' '.join(command)} — {label} cache is {human(before)}{where}")
-        subprocess.run(command, capture_output=True, check=False)
+        if label == "uv":
+            remove_stale_uv_buckets(path, delete)
+            extra = clear_uv_lock(path)
+            if extra is None:
+                continue
+            command = command + extra
+        # A holder that appeared after the check still stalls the prune.
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=PRUNE_TIMEOUT_S)
+            failure = (result.stderr or result.stdout).strip() if result.returncode != 0 else ""
+        except subprocess.TimeoutExpired as exc:
+            failure = f"still waiting after {PRUNE_TIMEOUT_S}s: {(exc.stderr or b'').decode().strip()}"
+        if failure:
+            print(f"  {label} prune did not finish: {failure.splitlines()[-1]}")
         freed = before - (dir_size(path) if path.exists() else 0)
         total += freed if counts else 0
         print(f"  freed {human(freed)} of {human(before)}")
