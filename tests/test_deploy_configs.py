@@ -1721,6 +1721,7 @@ OVERLAY_OWNED_PAYLOADS = {
     "git/hooks/pre-push.dotfiles-checks": "personal_dev",
     "claude/commands/init_worktree.md": "personal_dev",
     "claude/commands/remove_worktree.md": "personal_dev",
+    "claude/commands/spawn_thread_worker.md": "personal_dev",
     "claude/commands/sweep_worktrees.md": "personal_dev",
     "claude/rules/working_rules.md": "personal_dev",
     "claude/settings.json": "personal_dev",
