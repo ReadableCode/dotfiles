@@ -59,6 +59,8 @@ brew:
   - pylint
   - python
   - ripgrep
+  # rust: rustc and cargo, the Mac twin of the cargo entry under apt and dnf
+  - rust
   - speedtest-cli
   - tlrc  # the official tldr client; installs the `tldr` command
   - tmux
