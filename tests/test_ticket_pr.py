@@ -2257,6 +2257,58 @@ def test_review_commands_dry_run(monkeypatch, capsys):
     assert "[dry-run] POST https://api.bitbucket.org/2.0/repositories/ws/slug/pullrequests/7/approve" in out
 
 
+def test_dismiss_review_dismisses_only_this_accounts_standing_reviews(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    reviews = [
+        {"id": 1, "user": {"login": "me"}, "state": "COMMENTED"},
+        {"id": 2, "user": {"login": "me"}, "state": "APPROVED"},
+        {"id": 3, "user": {"login": "someone"}, "state": "APPROVED"},
+        {"id": 4, "user": {"login": "me"}, "state": "DISMISSED"},
+    ]
+    calls = _record_http(
+        monkeypatch,
+        {"/user": {"login": "me"}, "page=1": [reviews], "/reviews/2/dismissals": {"state": "DISMISSED"}},
+    )
+    ticket_pr.main(["dismiss-review", "--repo", "github:owner/name", "--pr", "12", "--body", "Not yet."])
+    pull = "https://api.github.com/repos/owner/name/pulls/12"
+    assert calls == [
+        ("GET", "https://api.github.com/user", None),
+        ("GET", f"{pull}/reviews?per_page=100&page=1", None),
+        ("PUT", f"{pull}/reviews/2/dismissals", {"message": "Not yet.", "event": "DISMISS"}),
+    ]
+    result = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert result["dismissed"] == [{"id": 2, "was": "APPROVED", "state": "DISMISSED"}]
+
+
+def test_dismiss_review_with_nothing_standing_sends_no_dismissal(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    calls = _record_http(
+        monkeypatch, {"/user": {"login": "me"}, "page=1": [[{"id": 1, "user": {"login": "me"}, "state": "COMMENTED"}]]}
+    )
+    ticket_pr.main(["dismiss-review", "--repo", "github:owner/name", "--pr", "12", "--body", "Not yet."])
+    assert [c[0] for c in calls] == ["GET", "GET"]
+    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["dismissed"] == []
+
+
+def test_dismiss_review_needs_a_message_and_github(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    with pytest.raises(SystemExit, match="empty dismissal message"):
+        ticket_pr.main(["dismiss-review", "--repo", "github:owner/name", "--pr", "12", "--body", " "])
+    with pytest.raises(SystemExit, match="GitHub-only"):
+        ticket_pr.main(["dismiss-review", "--repo", "bitbucket:ws/slug", "--pr", "7", "--body", "x"])
+
+
+def test_dismiss_review_dry_run_sends_nothing(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    out = _run_cli(
+        ["--dry-run", "dismiss-review", "--repo", "github:owner/name", "--pr", "12", "--body", "Not yet."],
+        monkeypatch,
+        capsys,
+    )
+    assert "[dry-run] PUT https://api.github.com/repos/owner/name/pulls/12/reviews/<id>/dismissals" in out
+    assert json.loads(out.strip().splitlines()[-1])["dry_run"] is True
+
+
 # ---------------------------------------------------------------- merge
 
 

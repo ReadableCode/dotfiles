@@ -10,8 +10,8 @@ installed CLIs required. Credentials come from the calling repo's env file:
 Subcommands: create-ticket, get-ticket, search-tickets, add-comment,
 transition-ticket, update-ticket, rank-tickets, create-pr, update-pr, pr-comment, pr-status, rerun-job, job-log,
 dispatch-workflow, workflow-runs, update-branch, request-review, merge-pr, review-queue, pr-diff, pr-review,
-delete-branch-on-merge, create-repo, archive-repo, repo-visibility, repo-description, activity. get-ticket
-returns everything on the ticket in one call (fields, description, every
+dismiss-review, delete-branch-on-merge, create-repo, archive-repo, repo-visibility, repo-description,
+activity. get-ticket returns everything on the ticket in one call (fields, description, every
 comment, every attachment downloaded to disk), so a caller
 never has to go to the Jira API on its own; search-tickets runs a JQL query
 and lists the hits so "is this already ticketed?" is answered here too;
@@ -21,7 +21,8 @@ review-queue, pr-diff and pr-review are the reviewer's side: which open PRs
 across a set of repos (plus any review request across a GitHub org) wait on
 this account, one PR's metadata with its diff on
 disk and every comment on it (the same shape from GitHub and Bitbucket), and
-the approve / request-changes / comment call; pr-comment posts a plain comment
+the approve / request-changes / comment call; dismiss-review withdraws this
+account's own standing approval or change request; pr-comment posts a plain comment
 on either provider. activity is this account's own work in a date window: the
 Jira status moves it made, the PRs it opened, pushed to, edited or merged on
 either provider, and its commits on each repo's default branch. Every subcommand honors
@@ -30,7 +31,7 @@ flag, which prints the HTTP request(s) it would make and returns canned
 identifiers instead of touching the network - use it to exercise calling
 workflows without creating real tickets/PRs.
 
-Every write that carries text (create-pr, update-pr, pr-comment, pr-review,
+Every write that carries text (create-pr, update-pr, pr-comment, pr-review, dismiss-review,
 create-ticket, update-ticket, add-comment) first runs it through the sibling
 context_leak_check rules for its target and refuses on a hit, since text sent
 through an API never meets a git hook.
@@ -2262,6 +2263,61 @@ def cmd_pr_review(args):
     )
 
 
+def cmd_dismiss_review(args):
+    """
+    Withdraw this account's own standing approval (or request for changes) on
+    a GitHub PR by dismissing it, without filing a new review. GitHub keeps no
+    delete for a submitted review, and its dismissal requires a message, which
+    shows on the PR timeline beside the dismissed review. Every approval or
+    request for changes by this account that is not already dismissed is
+    dismissed; reviews by anyone else are never touched.
+    """
+    provider, repo = repo_spec(args.repo)
+    if provider != "github":
+        raise SystemExit(
+            "dismiss-review is GitHub-only: Bitbucket withdraws an approval with pr-review's vote endpoints"
+        )
+    message = body_text(args).strip()
+    if not message:
+        raise SystemExit("empty dismissal message: GitHub requires one, give --body or --body-file")
+    refuse_leaks({"dismissal": message}, repo=repo)
+    headers = github_headers()
+    pull_url = f"{GITHUB_API}/repos/{repo}/pulls/{args.pr}"
+    if args.dry_run:
+        print(f"[dry-run] would dismiss this account's approvals and change requests on {repo}#{args.pr}")
+        http_json(
+            "PUT",
+            f"{pull_url}/reviews/<id>/dismissals",
+            headers,
+            payload={"message": message, "event": "DISMISS"},
+            dry_run=True,
+        )
+        emit("dry run", {"pr": args.pr, "dismissed": [], "dry_run": True})
+        return
+    me = http_json("GET", f"{GITHUB_API}/user", headers)["login"]
+    standing = [
+        r
+        for r in github_paginate(f"{pull_url}/reviews", headers)
+        if (r.get("user") or {}).get("login") == me and r.get("state") in ("APPROVED", "CHANGES_REQUESTED")
+    ]
+    dismissed = []
+    for review in standing:
+        response = http_json(
+            "PUT",
+            f"{pull_url}/reviews/{review['id']}/dismissals",
+            headers,
+            payload={"message": message, "event": "DISMISS"},
+        )
+        dismissed.append({"id": review["id"], "was": review["state"], "state": response.get("state")})
+    url = f"https://github.com/{repo}/pull/{args.pr}"
+    summary = (
+        f"PR #{args.pr}: dismissed {len(dismissed)} review(s) by {me} {url}"
+        if dismissed
+        else (f"PR #{args.pr}: {me} has no standing approval or change request to dismiss {url}")
+    )
+    emit(summary, {"pr": args.pr, "account": me, "dismissed": dismissed, "url": url})
+
+
 def cmd_pr_comment(args):
     """
     A plain comment on a PR's conversation, as opposed to pr-review, which
@@ -3029,6 +3085,15 @@ def build_parser():
     pr_review.add_argument("--body", help="review text, posted as the author will read it")
     pr_review.add_argument("--body-file", help="file containing the review text")
     pr_review.set_defaults(func=cmd_pr_review)
+
+    dismiss = sub.add_parser(
+        "dismiss-review", help="dismiss this account's own approval or change request on a GitHub PR"
+    )
+    dismiss.add_argument("--repo", help="owner/name (default: parsed from origin remote)")
+    dismiss.add_argument("--pr", type=int, required=True, help="PR number")
+    dismiss.add_argument("--body", help="dismissal message GitHub requires; shown on the PR timeline")
+    dismiss.add_argument("--body-file", help="file containing the dismissal message")
+    dismiss.set_defaults(func=cmd_dismiss_review)
 
     activity = sub.add_parser(
         "activity", help="this account's own Jira moves, PR work and default-branch commits in a date window"
