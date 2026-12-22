@@ -87,6 +87,24 @@
     a non-interactive uv/brew/go run would rebuild its cache on the internal
     disk.
 
+- name: weasyprint_homebrew_lib
+  repo: application_configs/weasyprint/homebrew_lib
+  dest:
+    darwin: ~/lib
+  requires: /opt/homebrew/lib/libpango-1.0.dylib
+  note: >-
+    WeasyPrint loads gobject, pango, pangoft2, harfbuzz, harfbuzz-subset and
+    fontconfig through cffi, which falls back to ctypes.util.find_library, and
+    that searches ~/lib first. dyld never searches /opt/homebrew/lib on Apple
+    Silicon, so without this every WeasyPrint import fails there. The folder
+    holds links to only those six Homebrew libraries, not the whole Homebrew
+    lib folder: that one also has libssl, libcrypto, liblzma and pcre2, which
+    find_library would then pick over the macOS copies. Not
+    DYLD_FALLBACK_LIBRARY_PATH in .zshenv: macOS strips DYLD_* variables
+    through /bin/bash, /usr/bin/env and hardened apps, so VS Code's Jupyter
+    kernels never receive it. The requires gate skips Intel Macs, whose Homebrew
+    is in /usr/local/lib, already on find_library's list.
+
 - name: bashrc
   repo: application_configs/bash/.bashrc
   dest:

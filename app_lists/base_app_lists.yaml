@@ -47,7 +47,9 @@ brew:
   - node
   - pandoc
   # pango pulls glib/cairo/harfbuzz/fontconfig - the native stack WeasyPrint
-  # dlopens for PDF generation (any repo using weasyprint needs these on mac)
+  # dlopens for PDF generation (any repo using weasyprint needs these on mac;
+  # the weasyprint_homebrew_lib manifest entry makes them findable on Apple
+  # Silicon)
   - pango
   # poppler: pdftoppm, which Claude Code's Read tool needs to render PDF pages
   - poppler
