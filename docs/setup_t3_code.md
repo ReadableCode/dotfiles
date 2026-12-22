@@ -593,8 +593,20 @@ Current fleet:
 | EliteDesk | T3 Connect | Ubuntu: systemd boot service, agent-activity publishing on, node from nvm linked into `~/.local/bin` by the prereq script. Same CLI path as JasonZephyrus. |
 | nukbuntu | T3 Connect | Ubuntu: same setup as EliteDesk. |
 | RyzenWhite | T3 Connect | Windows: **desktop app only**, the app's own backend on `~/.t3`, no headless serve. The backend runs its own T3 Connect tunnel while the app is open, started at logon by `start_t3code_client.ahk`, which pins it to http2. See [Windows: desktop app only](#windows-desktop-app-only). |
+| MacBookProM5 | T3 Connect | macOS: the desktop app's own server, published through T3 Connect, like Fuji. |
+| UltraPocket | T3 Connect | Windows: desktop app only, set up like RyzenWhite (`start_t3code_client.ahk` at logon). |
 
-
+**Projects match across workstations.** T3 projects are per-server state;
+nothing syncs or deploys them. Every personal workstation carries one project
+per repo cloned there, titled `owner/repo` with a lowercase owner
+(`readablecode/dotfiles`, `acme/<repo>` for a client repo), and plain
+`personal_credentials`. Which repos a machine clones comes from the
+`*_repos.yaml` clone sets, so the projects follow them: when a repo joins a
+set, run `clone_repos.py` on each machine and add its project on every
+workstation from one thread with `t3_project_create` and each environment's
+`environmentId`. The same repo as a project on every environment works
+(checked 2026-12-22 on six). VS Code workspaces may differ per machine;
+UltraPocket's carries fewer.
 
 Concrete LAN IPs and usernames are deliberately not listed here: look the
 machine up in the `*_hosts.json` inventory of the sibling `*_credentials`
@@ -941,10 +953,6 @@ platform variants, the update command, Local Network pre-authorization, the
 Linux prereq script, Tailscale Serve past the tunnel cap, the http2 pin,
 Windows restart sign-on) are not repeated here.
 
-- **Same repo on two environments**: add the parent workspace folder (e.g.
-  `~/GitHub`) as the project instead of the repo, and prefix project names
-  with the machine (`RW-GitHub`, `Envy-GitHub`) so the sidebar tells them
-  apart.
 - **T3 account sign-in on Windows**: use *Email address → Continue* with the
   emailed code, or *Use passkey instead*. The provider buttons loop forever.
 - **T3 Connect 502s after a reboot**: compare the cloudflared ingress port

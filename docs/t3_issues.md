@@ -360,25 +360,6 @@ machine, are in [setup_t3_code.md](setup_t3_code.md).
   on, so with several environments connected, same-named projects are
   indistinguishable. Fix: badge each project with its environment name in both
   places.
-- **Same repo on two environments can't both be added (upstream)**: adding a
-  project on a second environment silently does nothing when it matches an
-  existing project on another machine — the project is never added. The
-  dedup appears to be by repository identity, not (environment, path), so
-  there is no workaround via distinct clone paths: the same repo with agents
-  on two machines is simply not possible right now. This blocks the core
-  multi-machine use case. Fix: key projects per-environment. Possibly related:
-  `client-settings.json` has `sidebarProjectGroupingMode: "repository"` —
-  worth testing whether a different grouping mode changes the behavior, but
-  the add-wizard refusal suggests it's storage-level, not display-level.
-  **Working workaround**: add the *parent* workspace folder
-  (e.g. `~/GitHub`) as the project instead of the repo — a non-repo
-  directory has no repository identity, so the dedup never fires and each
-  machine gets its own project over the same repos. Combine with the naming
-  convention below.
-- **Workaround for the missing environment badges**: prefix project names
-  with the machine (`RW-GitHub`, `Envy-GitHub`) when adding/renaming, so
-  same-named projects on different environments stay distinguishable in the
-  sidebar and in the new-chat picker.
 - **iOS app misses new threads until relaunch (upstream)**: a thread created
   from another client on a connected environment didn't appear on the
   iPhone until the app was killed and reopened; after relaunch it showed and
