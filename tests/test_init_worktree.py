@@ -3,6 +3,7 @@
 import os
 import pathlib
 import subprocess
+import sys
 
 import config_test_utils  # noqa F401
 import pytest
@@ -128,6 +129,23 @@ def test_ignored_links_are_mirrored_with_absolute_targets_and_plain_files_are_no
     env_file = os.path.join(repo_parent, "acme_credentials", "acme_app.env")
     assert os.path.realpath(env_link) == os.path.realpath(env_file)
     assert not os.path.exists(os.path.join(worktree, "token.json"))
+
+
+def test_an_ignored_link_below_the_root_is_mirrored_and_an_ignored_folder_is_not_walked(repos):
+    """A monorepo's apps/<name>/.env links into the credentials repo like the root .env does."""
+    repo_parent, main, worktree = repos
+    env_file = os.path.join(repo_parent, "acme_credentials", "acme_app.env")
+    os.makedirs(os.path.join(main, "apps", "web"))
+    os.symlink("../../../acme_credentials/acme_app.env", os.path.join(main, "apps", "web", ".env"))
+    write(os.path.join(main, "apps", "web", ".gitignore"), ".venv/\n")
+    os.makedirs(os.path.join(main, "apps", "web", ".venv"))
+    os.symlink(sys.executable, os.path.join(main, "apps", "web", ".venv", "python"))
+    entries = {e[0]: e for e in init_worktree.local_only_entries(main)}
+    nested = os.path.join("apps", "web", ".env")
+    assert entries[nested][1] == "link"
+    assert not any(".venv" in relpath for relpath in entries)
+    assert init_worktree.mirror_entry(entries[nested], worktree) == "linked"
+    assert os.path.realpath(os.path.join(worktree, nested)) == os.path.realpath(env_file)
 
 
 def test_a_linked_project_skill_is_mirrored_into_its_folder(repos):

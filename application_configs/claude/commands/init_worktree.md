@@ -64,8 +64,9 @@ already present, unexpected main checkout). Flags: `--no-workspace`,
 What it does, in order (every step is idempotent, so re-running after the
 ticket is created only relabels the workspace entry):
 
-1. **Local-only links** — every gitignored symlink at the top level and under
-   `.claude/` of the main checkout is re-created in the worktree with an
+1. **Local-only links** — every gitignored symlink in the main checkout (the
+   top level, `.claude/`, and deeper ones such as a monorepo's
+   `apps/<name>/.env`) is re-created in the worktree with an
    **absolute** target (the main checkout's `.env` is a relative link into the
    sibling credentials repo, which would dangle from two directories away). A
    plain-file `.env` is copied. Existing paths are never overwritten: a

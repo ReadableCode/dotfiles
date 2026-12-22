@@ -12,8 +12,9 @@ the main checkout only (``.env``, ``.mcp.json``, ``.claude/settings.local.json``
     python3 ~/GitHub/dotfiles/src/init_worktree.py --label ACME-1234
     python3 ~/GitHub/dotfiles/src/init_worktree.py --remove        # leaving: tear this worktree down
 
-1. **Local-only links.** Every symlink at the top level and under ``.claude/`` of
-   the MAIN checkout that git ignores is re-created in the worktree, pointing
+1. **Local-only links.** Every symlink in the MAIN checkout that git ignores (the
+   top level, ``.claude/``, and deeper ones such as a monorepo's
+   ``apps/<name>/.env``) is re-created in the worktree, pointing
    at the same ABSOLUTE target (the main checkout's ``.env`` is a relative link
    into the sibling credentials repo, which would dangle from a worktree two
    directories away). A plain-file ``.env`` is copied instead. Nothing in the
@@ -459,6 +460,14 @@ def local_only_entries(main):
                 entries.append((relpath, "env", full))
             elif os.path.isfile(full):
                 entries.append((relpath, "other", full))
+    # A monorepo's per-app links (apps/<name>/.env) sit below the scanned folders. git lists every
+    # ignored path; --directory keeps an ignored folder (.venv/, node_modules/) as one line.
+    seen = {entry[0] for entry in entries}
+    listed = git(["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"], main)
+    for relpath in sorted(path.rstrip("/") for path in listed.split("\0") if path):
+        full = os.path.join(main, relpath)
+        if relpath not in seen and os.path.islink(full):
+            entries.append((relpath, "link", absolute_link_target(full)))
     return entries
 
 
