@@ -1280,6 +1280,44 @@ def test_delete_branch_on_merge_dry_run_patches_the_repo(monkeypatch, capsys):
     assert json.loads(out.strip().splitlines()[-1]) == {"repo": "acme/widgets", "delete_branch_on_merge": True}
 
 
+def _fake_branch_api(calls, open_prs):
+    def fake_http_json(method, url, headers, payload=None, **kwargs):
+        calls.append((method, url))
+        if url.endswith("/repos/acme/widgets"):
+            return {"default_branch": "master"}
+        if "/pulls?" in url:
+            return open_prs
+        return {}
+
+    return fake_http_json
+
+
+def test_delete_branch_deletes_the_ref(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    calls = []
+    monkeypatch.setattr(ticket_pr, "http_json", _fake_branch_api(calls, []))
+    out = _run_cli(["delete-branch", "--repo", "acme/widgets", "--branch", "bot/npm/x-1"], monkeypatch, capsys)
+    result = json.loads(out.strip().splitlines()[-1])
+    assert result == {"repo": "acme/widgets", "branch": "bot/npm/x-1", "deleted": True}
+    assert calls == [
+        ("GET", "https://api.github.com/repos/acme/widgets"),
+        ("GET", "https://api.github.com/repos/acme/widgets/pulls?state=open&head=acme:bot/npm/x-1"),
+        ("DELETE", "https://api.github.com/repos/acme/widgets/git/refs/heads/bot/npm/x-1"),
+    ]
+
+
+def test_delete_branch_refuses_default_branch_and_open_pr_head(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    calls = []
+    monkeypatch.setattr(ticket_pr, "http_json", _fake_branch_api(calls, []))
+    with pytest.raises(SystemExit, match="default branch"):
+        _run_cli(["delete-branch", "--repo", "acme/widgets", "--branch", "master"], monkeypatch, capsys)
+    monkeypatch.setattr(ticket_pr, "http_json", _fake_branch_api(calls, [{"number": 7}]))
+    with pytest.raises(SystemExit, match="open PR #7"):
+        _run_cli(["delete-branch", "--repo", "acme/widgets", "--branch", "feature/x"], monkeypatch, capsys)
+    assert not any(method == "DELETE" for method, _ in calls)
+
+
 def test_delete_branch_on_merge_turns_on_and_off(monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_TOKEN", "t")
     calls = []

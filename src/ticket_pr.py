@@ -2763,6 +2763,33 @@ def cmd_delete_branch_on_merge(args):
     )
 
 
+def cmd_delete_branch(args):
+    """
+    Delete one branch from a GitHub repo, for the head branch of a PR that was
+    closed or merged. Refuses the repo's default branch and any branch an open
+    PR still uses, so it never closes a PR as a side effect.
+    """
+    provider, repo = repo_spec(args.repo)
+    if provider != "github":
+        raise SystemExit("delete-branch is GitHub-only")
+    headers = github_headers()
+    if not args.dry_run:
+        info = http_json("GET", f"{GITHUB_API}/repos/{repo}", headers)
+        if args.branch == info["default_branch"]:
+            raise SystemExit(f"{args.branch} is the default branch of {repo}; not deleting it")
+        owner = repo.split("/")[0]
+        head = urllib.parse.quote(f"{owner}:{args.branch}", safe=":/")
+        open_prs = http_json("GET", f"{GITHUB_API}/repos/{repo}/pulls?state=open&head={head}", headers)
+        if open_prs:
+            numbers = ", ".join(f"#{pr['number']}" for pr in open_prs)
+            raise SystemExit(f"{args.branch} is the head of open PR {numbers}; close it first")
+    http_json("DELETE", f"{GITHUB_API}/repos/{repo}/git/refs/heads/{args.branch}", headers, dry_run=args.dry_run)
+    emit(
+        "dry run" if args.dry_run else f"deleted {args.branch} from {repo}",
+        {"repo": repo, "branch": args.branch, "deleted": not args.dry_run},
+    )
+
+
 def cmd_repo_description(args):
     """
     Show a GitHub repo's one-line description, or set it when a new one is
@@ -2991,6 +3018,13 @@ def build_parser():
     delete_on_merge.add_argument("--repo", help="owner/name (default: parsed from origin remote)")
     delete_on_merge.add_argument("--off", action="store_true", help="stop deleting head branches on merge")
     delete_on_merge.set_defaults(func=cmd_delete_branch_on_merge)
+
+    delete_branch = sub.add_parser(
+        "delete-branch", help="delete a closed or merged PR's head branch from a GitHub repo"
+    )
+    delete_branch.add_argument("--repo", help="owner/name (default: parsed from origin remote)")
+    delete_branch.add_argument("--branch", required=True, help="branch name, slashes and all")
+    delete_branch.set_defaults(func=cmd_delete_branch)
 
     job_log = sub.add_parser(
         "job-log", help="save one GitHub Actions job's log to disk, print the lines matching --grep"
