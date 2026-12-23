@@ -62,6 +62,11 @@
 
 ## Set Up Git
 
+The `user.name` and `user.email` set below are for a machine that has not run
+`gitpullall` yet. From then on each repo's own come from the
+`<context>_repos.yaml` that lists it (see
+[repo_context_credentials.md](repo_context_credentials.md), "Commit identity").
+
 ### Set Up Git on Windows
 
 * Open Git bash: right click on desktop or in the empty space in a folder you want your code in and select "Git Bash Here"

@@ -228,7 +228,9 @@ is the one-paragraph orientation so an agent knows which file to open.
 - **`clone_repos.py`** — offers to clone every repo the cloned contexts'
   `<context>_repos.yaml` files declare for this machine; run by gitpullall
   between the pull and the deploy, and on elitedesk by its declared
-  crontab (`--yes`, no prompt) since nobody runs gitpullall there.
+  crontab (`--yes`, no prompt) since nobody runs gitpullall there. The same
+  run sets who commits in every existing checkout, from those files' git_user_*
+  and `own_identity`; a machine's own git config never decides it.
 - **`sync_python_envs.py`** - runs `uv sync --frozen` in every uv project under
   gitDir (a repo root, or an immediate subdirectory of one, holding a
   `uv.lock`), so each repo's own pinned formatters, linters and type checkers

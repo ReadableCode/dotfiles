@@ -76,6 +76,15 @@ See `docs/repo_philosophy.md` for the full category table.
   **origin** for several credentials repos under `~/GitHub`, which looks like a
   working checkout to `clone_repos.py`, so without it that box gets offered
   every repo the context declares.
+- **Commit identity**: who commits in a checkout is declared, never left to a
+  machine's own git config. In `<context>_repos.yaml`, `git_user_name` and
+  `git_user_email` (usually under `defaults:`) are for repos the context owns.
+  The top-level `own_identity:` block, with the same two fields, is for my own
+  repos: every entry whose `git_user_*` is unset or blank, the entries of
+  `dotfiles_repos.yaml`, and the credentials repos themselves. Each credentials
+  repo that can be on a machine without the others declares it, and they must
+  agree. `clone_repos.py` writes it into each checkout's local config on every
+  `gitpullall`, existing clones included, replacing a different value.
 - **Shell ssh aliases** — the shell startup files build ssh aliases from every
   `*_credentials` inventory they find, so cloning a client's credentials repo
   onto a machine is all it takes to get that client's hosts.

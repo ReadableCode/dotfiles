@@ -17,6 +17,8 @@ defaults:
   provider: github
   org: ReadableCode
   # No ssh_key: these repos use the machine's default GitHub key.
+  # No git_user_*: they commit as the own_identity a credentials repo declares,
+  # so no email is written in this public file.
 
 repos:
   # Self-referential (clone_repos.py can only run once dotfiles is already

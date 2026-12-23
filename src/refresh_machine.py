@@ -60,6 +60,7 @@ HELP_PAGE = """# refresh_machine
    when an upgrade removes the python running this, the run carries on from the next step on the python now installed
 3. offer to clone repos this machine should have but is missing, asking [y/N/q] first
    the lists are each context's `<context>_repos.yaml`, which the pull just refreshed
+   every checkout already here first gets the commit name and email those lists give it, without asking
    runs `src/clone_repos.py`
 4. sync every uv project's environment to its lock, so each repo's own linters and formatters are installed
    runs `src/sync_python_envs.py`

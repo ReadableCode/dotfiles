@@ -172,6 +172,93 @@ def test_a_repo_cloned_while_the_prompt_waits_is_not_a_failure(git_dir, monkeypa
 
 
 # %%
+# Commit identity #
+
+OWN = {"git_user_name": "me", "git_user_email": "me@own.test"}
+THEIRS = {"git_user_name": "My Name", "git_user_email": "me@acme.test"}
+
+
+def make_checkout(root, name, email=None):
+    git(root, "init", "-q", name)
+    if email:
+        git(root / name, "config", "user.name", "old")
+        git(root / name, "config", "user.email", email)
+    return root / name
+
+
+def commits_as(checkout):
+    return [git(checkout, "config", "--local", key).strip() for key in ("user.name", "user.email")]
+
+
+@pytest.fixture
+def listed_checkouts(git_dir, monkeypatch):
+    """acme's list: a repo it owns, one checked out with an old email, one of my own, and one not cloned here."""
+    monkeypatch.setattr(clone_repos, "get_uppercase_hostname", lambda: "ANYBOX")
+    write_repos_config(
+        str(git_dir / "acme_credentials"),
+        "acme",
+        {
+            "own_identity": OWN,
+            "defaults": {"provider": "github", "org": "acme", **THEIRS},
+            "repos": [
+                {"name": "theirs"},
+                {"name": "stale", "hosts": ["OTHERBOX"]},
+                {"name": "absent"},
+                {"name": "mine", "org": "me", "git_user_name": None, "git_user_email": None},
+            ],
+        },
+    )
+    make_checkout(git_dir, "acme_credentials")
+    make_checkout(git_dir, "theirs")
+    make_checkout(git_dir, "stale", "me@old.test")
+    make_checkout(git_dir, "mine")
+    make_checkout(git_dir, "unlisted", "someone@else.test")
+    return git_dir
+
+
+def test_a_run_sets_who_commits_in_every_existing_checkout(listed_checkouts, capsys):
+    assert clone_repos.run() == 0
+    for name in ("theirs", "stale"):
+        assert commits_as(listed_checkouts / name)[1] == "me@acme.test"
+    for name in ("mine", "acme_credentials"):
+        assert commits_as(listed_checkouts / name)[1] == "me@own.test"
+    assert commits_as(listed_checkouts / "theirs")[0] == "My Name"
+    assert commits_as(listed_checkouts / "unlisted") == ["old", "someone@else.test"]  # no list names it
+    assert capsys.readouterr().out.count("now commits as") == 4
+    clone_repos.run()
+    assert "commits as" not in capsys.readouterr().out  # a second run finds nothing to do
+
+
+def test_list_only_reports_who_would_commit(listed_checkouts, capsys):
+    assert clone_repos.run(list_only=True) == 0
+    assert "stale: would commit as My Name <me@acme.test>" in capsys.readouterr().out
+    assert commits_as(listed_checkouts / "stale") == ["old", "me@old.test"]
+
+
+def test_without_an_own_identity_my_repos_keep_what_they_have(git_dir):
+    write_repos_config(
+        str(git_dir / "acme_credentials"),
+        "acme",
+        {"defaults": {"provider": "github", "org": "acme"}, "repos": [{"name": "mine"}]},
+    )
+    make_checkout(git_dir, "mine", "me@old.test")
+    assert clone_repos.pin_identities(clone_repos.load_repo_entries()) == 0
+    assert commits_as(git_dir / "mine") == ["old", "me@old.test"]
+
+
+def test_half_an_identity_or_two_different_own_ones_fail_loudly(git_dir):
+    entry = {"name": "x", "provider": "github", "org": "o", "git_user_email": "me@acme.test"}
+    with pytest.raises(ValueError, match="both git_user_name and git_user_email"):
+        clone_repos.validate_entry(entry, "cfg.yaml")
+    write_repos_config(str(git_dir / "acme_credentials"), "acme", {"own_identity": OWN})
+    write_repos_config(str(git_dir / "home_credentials"), "home", {"own_identity": OWN})
+    assert clone_repos.load_own_identity() == {"user.name": "me", "user.email": "me@own.test"}
+    write_repos_config(str(git_dir / "home_credentials"), "home", {"own_identity": {**OWN, "git_user_name": "other"}})
+    with pytest.raises(ValueError, match="own_identity differs"):
+        clone_repos.load_own_identity()
+
+
+# %%
 # Fetch scope #
 
 

@@ -13,6 +13,7 @@ import refresh_report
 from config import grandparent_dir
 from utils.inventory_tools import (
     CREDENTIALS_SUFFIX,
+    find_credentials_dirs,
     find_overlay_dirs,
     host_member_contexts,
     load_union_inventory_hostnames,
@@ -30,6 +31,9 @@ PROVIDER_HOSTS = {
     "github": "github.com",
     "bitbucket": "ssh.bitbucket.org",
 }
+
+# <context>_repos.yaml identity field -> git config key
+IDENTITY_FIELDS = {"git_user_name": "user.name", "git_user_email": "user.email"}
 
 # %%
 # Output formatting #
@@ -129,6 +133,13 @@ def validate_entry(entry, path):
         not isinstance(branches, list) or not branches or not all(isinstance(b, str) and b for b in branches)
     ):
         raise ValueError(f"Repos entry '{name}' in {path} has invalid branches (must be a non-empty list of names)")
+    validate_identity(entry, f"Repos entry '{name}' in {path}")
+
+
+def validate_identity(fields, where):
+    """A name without an email, or the reverse, would leave git to make up the other half from the machine's name."""
+    if len([field for field in IDENTITY_FIELDS if fields.get(field)]) == 1:
+        raise ValueError(f"{where} must set both git_user_name and git_user_email, or neither")
 
 
 def validate_entry_hosts(entries):
@@ -220,13 +231,88 @@ def clone_repo(entry):
         return False
     if ssh:
         subprocess.run(["git", "-C", dest, "config", "core.sshCommand", ssh], check=True)
-    if entry.get("git_user_name"):
-        subprocess.run(["git", "-C", dest, "config", "user.name", entry["git_user_name"]], check=True)
-    if entry.get("git_user_email"):
-        subprocess.run(["git", "-C", dest, "config", "user.email", entry["git_user_email"]], check=True)
+    pin_identity(dest, entry_identity(entry, load_own_identity()))
     if entry.get("branches"):
         narrow_fetch(entry, dest)
     return True
+
+
+# %%
+# Commit identity #
+
+
+def load_own_identity():
+    """
+    Who commits in the repos that are my own: the ``own_identity`` block of the
+    repos files, as git config key -> value ({} when none declares it). Every
+    file that declares one must say the same, since a machine may have any of
+    them cloned without the others.
+    """
+    own, declared_by = {}, None
+    for path, _ in discover_repo_configs():
+        with open(path, "r", encoding="utf-8") as file_handle:
+            fields = (yaml.safe_load(file_handle) or {}).get("own_identity")
+        if not fields:
+            continue
+        validate_identity(fields, f"own_identity in {path}")
+        identity = {key: fields[field] for field, key in IDENTITY_FIELDS.items() if fields.get(field)}
+        if own and identity != own:
+            raise ValueError(f"own_identity differs between {declared_by} and {path}")
+        own, declared_by = identity, path
+    return own
+
+
+def entry_identity(entry, own):
+    """Who commits in this repo: the entry's own git_user_name and git_user_email, else ``own``."""
+    declared = {key: entry[field] for field, key in IDENTITY_FIELDS.items() if entry.get(field)}
+    return declared or own
+
+
+def identity_drift(dest, identity):
+    """The part of ``identity`` this checkout's own git config does not already say."""
+    return {
+        key: value
+        for key, value in identity.items()
+        if git_output_lines(dest, "config", "--local", "--get", key) != [value]
+    }
+
+
+def pin_identity(dest, identity):
+    """Write whatever of ``identity`` this checkout's own git config is missing or has different."""
+    for key, value in identity_drift(dest, identity).items():
+        subprocess.run(["git", "-C", dest, "config", "--local", key, value], check=True)
+
+
+def pin_identities(entries, list_only=False):
+    """
+    Bring every existing checkout to the identity the repos files declare
+    (``--list`` only reports it): each listed repo, and each credentials repo
+    itself, which no list names. No prompt, and no host filter: that filter
+    says where a repo is offered, not who commits in one that is there.
+    Returns how many could not be written.
+    """
+    own = load_own_identity()
+    wanted = {clone_dest(entry): entry_identity(entry, own) for entry in entries}
+    wanted.update({path: own for path in find_credentials_dirs(GIT_DIR)})
+    failures = 0
+    for dest, identity in sorted(wanted.items()):
+        if not os.path.exists(os.path.join(dest, ".git")) or not identity_drift(dest, identity):
+            continue
+        name = os.path.basename(dest)
+        commits_as = f"{identity['user.name']} <{identity['user.email']}>"
+        if list_only:
+            print(paint(f"{name}: would commit as {commits_as}", "yellow"))
+            continue
+        try:
+            pin_identity(dest, identity)
+        except subprocess.CalledProcessError as error:
+            print(paint(f"  FAILED to set who commits in {name}: {error}", "red"))
+            refresh_report.record("clone.failed", name, "could not set who commits")
+            failures += 1
+            continue
+        refresh_report.record("clone.identity", name, commits_as)
+        print(paint(f"{name}: now commits as {commits_as}", "green"))
+    return failures
 
 
 # %%
@@ -368,12 +454,13 @@ def narrow():
 
 def run(list_only=False, assume_yes=False):
     hostname = get_uppercase_hostname()
-    entries = member_entries(load_repo_entries(), hostname)
+    declared = load_repo_entries()
+    failures = pin_identities(declared, list_only)
+    entries = member_entries(declared, hostname)
     if not entries:
         print(paint("No repos declared for this machine's contexts; nothing to clone.", "dim"))
-        return 0
+        return 1 if failures else 0
     missing = []
-    failures = 0
     for entry in entries:
         if not entry_matches_host(entry, hostname):
             continue

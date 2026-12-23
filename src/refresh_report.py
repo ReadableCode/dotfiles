@@ -15,7 +15,8 @@ Line format: ``kind<TAB>name<TAB>detail``. The kinds, by the tool that writes th
   ``pull.failed``, ``pull.auth``, ``pull.dirty``, and for ``--check`` ``pull.behind`` / ``pull.problem``.
 - scripts/my_updater.sh and my_updater.ps1: ``package.upgraded`` (name ``manager:package``,
   detail ``old -> new``), ``package.failed`` (detail: why), ``package.log`` (detail: the log path).
-- clone_repos.py: ``clone.cloned``, ``clone.failed``.
+- clone_repos.py: ``clone.cloned``, ``clone.identity`` (detail ``name <email>``, who now commits there),
+  ``clone.failed``.
 - sync_python_envs.py: ``env.synced``, ``env.failed``.
 - deploy_configs.py: ``deploy.changed`` (detail ``<action> <destination>``), ``deploy.skipped``,
   ``deploy.count`` (name ``already deployed`` or ``not applicable``, detail: the number),
@@ -174,7 +175,14 @@ def family_summary(family, lines, check):
         return join([f"{upgraded} upgraded" if upgraded else "", f"{failed} failed" if failed else ""])
     if family == "clone":
         cloned, failed = count(lines, "clone.cloned"), count(lines, "clone.failed")
-        return join([f"{cloned} cloned" if cloned else "", f"{failed} failed" if failed else ""])
+        identities = count(lines, "clone.identity")
+        return join(
+            [
+                f"{cloned} cloned" if cloned else "",
+                f"{identities} commit identities set" if identities else "",
+                f"{failed} failed" if failed else "",
+            ]
+        )
     if family == "env":
         synced, failed = count(lines, "env.synced"), count(lines, "env.failed")
         return join([plural(synced, "project") + " synced" if synced else "", f"{failed} failed" if failed else ""])
@@ -232,6 +240,7 @@ def repo_rows(lines, check):
     rows += [("fail", name, join(["auth required", detail])) for name, detail in of(lines, "pull.auth")]
     rows += [("fail", name, join(["failed", detail])) for name, detail in of(lines, "pull.failed")]
     rows += [("ok", name, "cloned") for name, _ in of(lines, "clone.cloned")]
+    rows += [("ok", name, f"now commits as {detail}") for name, detail in of(lines, "clone.identity")]
     rows += [("fail", name, join(["clone failed", detail])) for name, detail in of(lines, "clone.failed")]
     rows += [("fail", name, join(["uv sync failed", detail])) for name, detail in of(lines, "env.failed")]
     notes = []
