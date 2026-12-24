@@ -663,33 +663,6 @@ if (Get-Command choco -ErrorAction SilentlyContinue) {
     }
 }
 
-# A standalone uv (bootstrap's installer, in ~\.local\bin) upgrades only
-# itself, with `uv self update`; no manager above owns it, so without this it
-# stays on its install version and newer flags other tools rely on (`uv sync
-# --check`) are missing. A winget or choco uv refuses self-update and names
-# that manager, which already upgraded it above, so that refusal is one line
-# and never fails the run. Same rule as update_uv() in my_updater.sh.
-# XDG_CONFIG_HOME is cleared for the call: the profile points it at the
-# repo's application_configs (for nvim), and self update would write its
-# install receipt there instead of %LOCALAPPDATA%\uv, where it belongs.
-if (Get-Command uv -ErrorAction SilentlyContinue) {
-    Write-Host "updating uv..."
-    $xdg = $env:XDG_CONFIG_HOME
-    Remove-Item Env:XDG_CONFIG_HOME -ErrorAction SilentlyContinue
-    try { $uvOut = (& uv self update 2>&1 | Out-String).Trim() }
-    finally { if ($xdg) { $env:XDG_CONFIG_HOME = $xdg } }
-    if ($LASTEXITCODE -eq 0) {
-        if ($uvOut) { Write-Host $uvOut }
-    }
-    elseif ($uvOut -like "*external package manager*") {
-        Write-Host "  uv is package-manager owned; the package upgrades above cover it."
-    }
-    else {
-        Write-Host $uvOut
-        $settingsFailed = $true
-    }
-}
-
 # After the upgrades, so a setting an upgrade undid is put back on the same
 # run (an OpenSSH upgrade re-enables the sshd service; Windows updates drop
 # the Serialize key).

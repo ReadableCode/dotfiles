@@ -54,6 +54,11 @@ function Confirm-Step {
 
 function Test-Have { param($Name) return [bool](Get-Command $Name -ErrorAction SilentlyContinue) }
 
+function Test-Elevated {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    return ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
 # %%
 # Tool steps #
 
@@ -73,16 +78,21 @@ function Install-GitTool {
     }
 }
 
+# From Chocolatey, whose app list names uv and whose upgrades keep it current.
+# uv's own installer would put a second copy in ~\.local\bin that nothing
+# upgrades (deploy_removals.yaml retires the ones it left).
 function Install-UvTool {
     Write-Step "uv"
     if (Test-Have uv) {
         Write-Skip "uv present ($(uv --version))"
     } elseif ($DryRun) {
-        Write-Todo "install uv"
+        Write-Todo "choco install uv"
+    } elseif (-not (Test-Have choco)) {
+        Write-Fail "cannot install uv without chocolatey - run the whole bootstrap from an elevated PowerShell"
+    } elseif (-not (Test-Elevated)) {
+        Write-Fail "cannot install uv from this shell - chocolatey needs an elevated PowerShell"
     } elseif (Confirm-Step "install uv?") {
-        Invoke-Expression (Invoke-RestMethod https://astral.sh/uv/install.ps1)
-        $uvBin = Join-Path $HOME '.local\bin'
-        if (Test-Path $uvBin) { $env:PATH = "$uvBin;$env:PATH" }
+        choco install uv -y --no-progress
     }
 }
 
@@ -120,14 +130,13 @@ Write-Step "Platform"
 Write-Ok "windows $([System.Environment]::OSVersion.Version) / PowerShell $($PSVersionTable.PSVersion)"
 if ($DryRun) { Write-Warn "dry run: nothing will be changed" }
 
-$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-$isAdmin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$isAdmin = Test-Elevated
 if ($isAdmin) {
     Write-Ok "elevated shell"
 } else {
     # Say so now rather than failing halfway through the package step.
-    Write-Warn "not elevated - chocolatey install and the choco package step will be skipped"
-    Add-Manual "re-run this script from an elevated PowerShell to install chocolatey packages"
+    Write-Warn "not elevated - chocolatey, uv and the choco package step cannot be installed"
+    Add-Manual "re-run this script from an elevated PowerShell to install chocolatey, uv and the choco packages"
 }
 
 # deploy_configs.py falls back to hard links without Developer Mode, but symlinks
