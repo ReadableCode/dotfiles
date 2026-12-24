@@ -241,7 +241,7 @@ def test_a_live_link_to_somewhere_else_is_still_a_conflict(repos):
     os.remove(dest)
     os.symlink(mine, dest)
     assert init_worktree.mirror_entry(entry, worktree) == "conflict"
-    assert os.readlink(dest) == mine
+    assert init_worktree.absolute_link_target(dest) == mine
 
 
 def test_plain_file_env_is_copied(repos):
