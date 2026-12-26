@@ -550,6 +550,7 @@ to exist before it can place anything beyond the first desktop.
 - Xcode Beta (if installed)
 - Device Hub (if installed)
 - Stream Deck
+- eufyMake Studio 3D (if installed)
 
 The Downloads stack and Trash sit past the divider at the end of the Dock.
 
