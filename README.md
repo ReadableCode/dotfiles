@@ -101,7 +101,7 @@ environment management. Python version is pinned in `.python-version`.
   Windows (PowerShell as admin):
 
     ```powershell
-    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+    choco install uv
     ```
 
 * Install dependencies (creates the virtual environment from `pyproject.toml`

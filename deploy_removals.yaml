@@ -197,3 +197,28 @@
     linux: ~/.t3/userdata/keybindings.json
     windows: ~/.t3/userdata/keybindings.json
   keep_copy: true
+
+# uv's own installer, which bootstrap.ps1 used until 2026-12-23, left a second
+# uv beside the one Chocolatey installs and upgrades from the app list. While
+# its receipt exists, Chocolatey's uv believes it is a stray copy of that
+# install. Gated on Chocolatey's uv, so a machine is never left without one.
+
+- name: removed_standalone_uv_exe
+  dest:
+    windows: ~/.local/bin/uv.exe
+  requires: C:/ProgramData/chocolatey/lib/uv/tools/uv.exe
+
+- name: removed_standalone_uv_uvx_exe
+  dest:
+    windows: ~/.local/bin/uvx.exe
+  requires: C:/ProgramData/chocolatey/lib/uv/tools/uv.exe
+
+- name: removed_standalone_uv_uvw_exe
+  dest:
+    windows: ~/.local/bin/uvw.exe
+  requires: C:/ProgramData/chocolatey/lib/uv/tools/uv.exe
+
+- name: removed_standalone_uv_receipt
+  dest:
+    windows: ~/AppData/Local/uv/uv-receipt.json
+  requires: C:/ProgramData/chocolatey/lib/uv/tools/uv.exe

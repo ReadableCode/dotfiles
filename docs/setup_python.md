@@ -6,13 +6,9 @@
 
 ### Install uv on Windows
 
-- Install with script:
-
-```bash
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-```
-
-- Install uv with chocolatey:
+- Install with Chocolatey, from an elevated shell. `scripts/bootstrap.ps1` does
+  the same, and `myupdater` upgrades it; uv's own installer would add a second
+  copy in `~\.local\bin` that nothing upgrades:
 
 ```bash
 choco install uv

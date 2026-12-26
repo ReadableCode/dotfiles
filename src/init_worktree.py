@@ -462,9 +462,10 @@ def local_only_entries(main):
                 entries.append((relpath, "other", full))
     # A monorepo's per-app links (apps/<name>/.env) sit below the scanned folders. git lists every
     # ignored path; --directory keeps an ignored folder (.venv/, node_modules/) as one line.
+    # normpath because git prints forward slashes on Windows too, and the paths above do not have them.
     seen = {entry[0] for entry in entries}
     listed = git(["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"], main)
-    for relpath in sorted(path.rstrip("/") for path in listed.split("\0") if path):
+    for relpath in sorted(os.path.normpath(path) for path in listed.split("\0") if path):
         full = os.path.join(main, relpath)
         if relpath not in seen and os.path.islink(full):
             entries.append((relpath, "link", absolute_link_target(full)))
