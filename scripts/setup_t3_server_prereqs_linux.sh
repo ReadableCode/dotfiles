@@ -35,7 +35,7 @@ done_message() {
     echo "Done. Verify from another machine: ssh <this-host> 'node -v'"
     echo "Then install/update the boot service:"
     echo "    npx -y t3@latest service install   # first time"
-    echo "    npx -y t3@latest service update    # existing service"
+    echo "    npx -y t3@latest update            # existing service"
     echo "Moving one server up can outdate the deployed keybindings.json on the"
     echo "others - see 'Server version' in docs/setup_t3_code.md."
 }

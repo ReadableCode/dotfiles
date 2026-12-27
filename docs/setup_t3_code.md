@@ -134,7 +134,7 @@ The user manager's PATH is just `/usr/local/bin:/usr/bin`. Services source no
 shell rc, so **`claude` installed at `~/.local/bin/claude` is invisible to the
 service** even though it works fine in your terminal — threads then fail at
 session start, having looked healthy up to that point. Fix with a drop-in
-(not an edit to the unit, so `t3 service update` can't clobber it):
+(not an edit to the unit, so `t3 update` can't clobber it):
 
 ```bash
 mkdir -p ~/.config/systemd/user/t3code.service.d
@@ -760,12 +760,41 @@ the unit, and restarts the service — sessions on the box restart with it.
 it but prints "`t3 service update` is deprecated: run `t3 update` to move to
 a newer release, or `t3 service install` to repair the service" and then
 performs the update anyway.
-As of 0.0.33 the rewrite also switches `ExecStart` from a version-pinned
-runtime path to the version-agnostic `~/.t3/runtime/service-launcher.mjs`,
-so future updates shouldn't need to touch the unit at all. Verify with
-`systemctl --user status t3code` (the serve process's path shows the
-running version) and wait for the 4 registered connections in
-`boot-service.log`; the panel then goes green and the update banner clears.
+`ExecStart` is the versioned `~/.t3/runtime/versions/<version>/t3
+__service-launcher`, and only this command moves it. Verify with
+`systemctl --user status t3code` (both the `__service-launcher` and the
+`serve` process show the new version) and wait for `T3 Connect is reachable
+from other devices` with 4 connections in `boot-service.log`; the panel then
+goes green and the update banner clears.
+
+### The app's Update button does nothing: old service launcher
+
+An update from the app replaces the `serve` process and leaves the launcher
+that started it, and the unit's `ExecStart`, at the version the unit was last
+written by. From 0.1.17 a server refuses app updates while its launcher is
+older than `0.1.17-nightly.20261217.6373`, since a rollback under one can
+damage the database. The app offers the update again every time;
+`boot-service.log` repeats hourly:
+
+```
+Server update failed: The running t3@0.1.8 service launcher cannot update safely.
+```
+
+Seen 2026-12-27 on the Linux servers (launchers 0.1.8 and 0.0.44, server
+0.1.17). When `systemctl --user cat t3code.service` names the old version too,
+a restart does not help. Update once on the host, over plain ssh and never from
+a T3 terminal there, with no agent running (upstream's steps are in its
+`docs/user/updating.md`):
+
+```bash
+systemctl --user stop t3code.service
+pgrep -af '[.]t3/runtime/versions'      # must print nothing before the copy
+mkdir -m 700 ~/t3-backup-$(date +%F) && cp -p ~/.t3/userdata/statev2.sqlite* ~/t3-backup-$(date +%F)/
+npx -y t3@latest update --yes --base-dir ~/.t3
+```
+
+This path makes no backup of its own, hence the copy. It rewrites `ExecStart`,
+upgrades the database and starts the service; the drop-ins stay in force.
 
 ## Settings
 

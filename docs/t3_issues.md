@@ -341,13 +341,17 @@ machine, are in [setup_t3_code.md](setup_t3_code.md).
   — running it spawns a foreground server that steals the relay tunnel;
   killing it strands the environment on "Relay environment endpoint is
   unavailable" until `systemctl --user restart t3code.service`. The CLI has
-  a real updater (`t3 service update`) that the panel should surface when
+  a real updater (`t3 update`) that the panel should surface when
   the endpoint is service-managed. Full procedure and recovery in
   [Updating a service-managed Linux server](setup_t3_code.md#updating-a-service-managed-linux-server).
   `t3 service update` was the verb through 0.0.42; the 0.0.44 CLI prints a
   deprecation notice for it and performs the update anyway (observed
-  2026-09-30 moving a box from 0.0.42 to 0.0.44). `t3 update` itself has not
-  been run on a service install yet.
+  2026-09-30 moving a box from 0.0.42 to 0.0.44). `t3 update` was run on
+  service installs on 2026-12-27, 0.1.17 to 0.1.18.
+- **The Update button never updates a Linux server (upstream)**: the server
+  refuses because the service launcher is older than 0.1.17, and the app keeps
+  offering the update. One manual update on the host clears it; see
+  [old service launcher](setup_t3_code.md#the-apps-update-button-does-nothing-old-service-launcher).
 - **Settle button hit area (upstream)**: only part of the Settle button
   registers clicks, not the whole visible button. Fix: extend the click target
   to the full button bounds.
