@@ -80,6 +80,9 @@ GITHUB_API = "https://api.github.com"
 GITHUB_GRAPHQL = "https://api.github.com/graphql"
 BITBUCKET_API = "https://api.bitbucket.org/2.0"
 CHECKS_PER_PAGE = 100
+CHECKS_GRACE_POLL_SECONDS = 10  # pr-status --wait, while a head commit has no check yet
+CHECKS_WAIT_TIMEOUT_SECONDS = 3600  # pr-status --wait
+REVIEW_WAIT_TIMEOUT_SECONDS = 6600  # pr-status --until-reviewed: ends inside a background shell's two hours
 
 
 # ---------------------------------------------------------------- env files
@@ -871,7 +874,11 @@ def collect_check_entries(repo, sha, headers):
 
 
 def rollup(entries, ignore_substrings):
-    """Pure rollup of [{name, bucket}] into a green/failed/pending report."""
+    """Pure rollup of [{name, bucket}] into a green/failed/pending report.
+
+    A commit no real check has reported on is ``no_checks``, never green: a
+    push registers its checks a few seconds later, so nothing yet is no result.
+    """
     ignored, failed, failed_details, pending = [], [], [], []
     passed = skipped = 0
     for entry in entries:
@@ -887,6 +894,7 @@ def rollup(entries, ignore_substrings):
             passed += 1
         else:
             skipped += 1
+    no_checks = not (failed or pending or passed or skipped)
     return {
         "failed": failed,
         "failed_details": failed_details,
@@ -894,7 +902,8 @@ def rollup(entries, ignore_substrings):
         "passed": passed,
         "skipped": skipped,
         "ignored": ignored,
-        "green": not failed and not pending,
+        "no_checks": no_checks,
+        "green": not failed and not pending and not no_checks,
     }
 
 
@@ -985,75 +994,108 @@ def review_line(review):
     return "review: " + ("; ".join(parts) if parts else "no reviewers")
 
 
-def cmd_pr_status(args):
-    repo = resolve_repo(args.repo)
-    provider = resolve_provider(args.repo)
-    if args.dry_run:
-        print(f"[dry-run] would poll checks for PR #{args.pr or '<current branch>'} in {repo}")
-        emit(
-            "dry run",
-            {
-                "failed": [],
-                "pending": [],
-                "passed": 0,
-                "skipped": 0,
-                "ignored": [],
-                "green": True,
-                "review": review_summary("OPEN", False, {}),
-                "dry_run": True,
-            },
+def pr_checks_snapshot(provider, repo, headers, number, ignore):
+    """One read of a PR and its head commit's checks: (pull, sha, rollup report)."""
+    if provider == "bitbucket":
+        pull = bb_resolve_pr(repo, headers, number)
+        sha = pull["source"]["commit"]["hash"]
+        statuses = bb_paginate(f"{BITBUCKET_API}/repositories/{repo}/commit/{sha}/statuses", headers)
+        entries = sorted(
+            (
+                {"name": s.get("key") or s.get("name") or "<unnamed>", "bucket": bucket_bitbucket_status(s)}
+                for s in statuses
+            ),
+            key=lambda e: e["name"],
         )
-        return
-    headers = bitbucket_headers() if provider == "bitbucket" else github_headers()
-    deadline = time.monotonic() + args.timeout
+        check_runs_visible = True  # one status system; nothing hidden by token type
+    else:
+        pull = resolve_pr(repo, headers, number)
+        sha = pull["head"]["sha"]
+        entries, check_runs_visible = collect_check_entries(repo, sha, headers)
+    report = rollup(entries, ignore)
+    report["check_runs_visible"] = check_runs_visible
+    return pull, sha, report
+
+
+def pr_review(provider, repo, pull, headers):
+    """A PR's review state on either provider (see the review_rollup_* functions)."""
+    if provider == "bitbucket":
+        return review_rollup_bitbucket(pull)
+    reviews = list(github_paginate(f"{GITHUB_API}/repos/{repo}/pulls/{pull['number']}/reviews", headers))
+    return review_rollup_github(pull, reviews)
+
+
+def review_settled(review):
+    """True once a reviewer has voted or the PR is no longer open: nothing left to wait for."""
+    return review["state"] != "OPEN" or review["approved"] or bool(review["changes_requested_by"])
+
+
+def wait_for_pr(args, provider, repo, headers):
+    """Read a PR's checks and review, polling under --wait until they settle: (pull, sha, report).
+
+    Checks settle on a failure, or once they have registered and none is
+    pending. A head commit with no check at all is polled for --checks-grace
+    seconds first, since a push registers its checks a few seconds later, and
+    is then reported as ``no_checks``. Each head commit gets its own grace: a
+    push mid-wait starts over.
+
+    --until-reviewed then keeps polling until a reviewer approves or requests
+    changes, or the PR is merged or closed. A wait that runs out says what it
+    was still waiting on (``timed_out`` with ``waiting_on``).
+    """
+    wait = args.wait or args.until_reviewed
+    timeout = args.timeout
+    if timeout is None:
+        timeout = REVIEW_WAIT_TIMEOUT_SECONDS if args.until_reviewed else CHECKS_WAIT_TIMEOUT_SECONDS
+    deadline = time.monotonic() + timeout
+    grace_sha = grace_ends = None
     while True:
         # refetched each poll: pushes move the head sha
-        if provider == "bitbucket":
-            pull = bb_resolve_pr(repo, headers, args.pr)
-            sha = pull["source"]["commit"]["hash"]
-            statuses = bb_paginate(f"{BITBUCKET_API}/repositories/{repo}/commit/{sha}/statuses", headers)
-            entries = sorted(
-                (
-                    {"name": s.get("key") or s.get("name") or "<unnamed>", "bucket": bucket_bitbucket_status(s)}
-                    for s in statuses
-                ),
-                key=lambda e: e["name"],
-            )
-            check_runs_visible = True  # one status system; nothing hidden by token type
+        pull, sha, report = pr_checks_snapshot(provider, repo, headers, args.pr, args.ignore)
+        if not wait or report["failed"]:
+            break
+        now = time.monotonic()
+        if sha != grace_sha:
+            grace_sha, grace_ends = sha, now + args.checks_grace
+        if report["no_checks"] and now < grace_ends:
+            pause, waiting_on = min(CHECKS_GRACE_POLL_SECONDS, grace_ends - now), "checks"
+            waiting = f"no checks on {sha[:7]} yet, giving them {args.checks_grace}s to register"
+        elif report["pending"]:
+            pause, waiting_on = args.interval, "checks"
+            waiting = f"waiting on {len(report['pending'])} check(s): {', '.join(report['pending'][:5])}"
+        elif args.until_reviewed:
+            report["review"] = pr_review(provider, repo, pull, headers)
+            if review_settled(report["review"]):
+                break
+            pause, waiting_on = args.interval, "review"
+            waiting = f"waiting on the review ({review_line(report['review'])})"
         else:
-            pull = resolve_pr(repo, headers, args.pr)
-            entries, check_runs_visible = collect_check_entries(repo, pull["head"]["sha"], headers)
-        report = rollup(entries, args.ignore)
-        report["check_runs_visible"] = check_runs_visible
-        if not args.wait or report["failed"] or not report["pending"]:
             break
-        if time.monotonic() >= deadline:
-            report["timed_out"] = True
+        if now >= deadline:
+            report.update({"timed_out": True, "waiting_on": waiting_on, "waited_seconds": timeout})
             break
-        print(f"waiting on {len(report['pending'])} check(s): {', '.join(report['pending'][:5])} ...", flush=True)
-        time.sleep(args.interval)
-    if provider == "bitbucket":
-        report.update(
-            {
-                "pr": pull["id"],
-                "title": pull.get("title"),
-                "url": bb_pr_url(pull, repo),
-                "review": review_rollup_bitbucket(pull),
-            }
-        )
-    else:
-        reviews = list(github_paginate(f"{GITHUB_API}/repos/{repo}/pulls/{pull['number']}/reviews", headers))
-        report.update(
-            {
-                "pr": pull["number"],
-                "title": pull.get("title"),
-                "url": pull["html_url"],
-                "review": review_rollup_github(pull, reviews),
-            }
-        )
-        report["merge"] = merge_state_github(repo, pull, headers)
-    state = "GREEN" if report["green"] else ("FAILED" if report["failed"] else "PENDING")
+        print(f"{waiting} ...", flush=True)
+        time.sleep(pause)
+    if "review" not in report:
+        report["review"] = pr_review(provider, repo, pull, headers)
+    return pull, sha, report
+
+
+def print_pr_report(report, sha):
+    """The human lines of a pr-status result, ahead of its one-line summary."""
     print(review_line(report["review"]))
+    if report.get("timed_out") and report["waiting_on"] == "review":
+        print(
+            f"TIMED OUT after {report['waited_seconds']}s with no review yet: nothing is wrong, "
+            "run the same command again to keep waiting"
+        )
+    elif report.get("timed_out"):
+        print(f"TIMED OUT after {report['waited_seconds']}s still waiting on checks")
+    if report["no_checks"]:
+        print(
+            f"NO CHECKS on {sha[:7]}: none has registered on the head commit, "
+            "so either nothing has started yet or this repo runs none on pull requests"
+        )
     for detail in report["failed_details"]:
         print(f"FAILED {detail['name']}: {detail.get('title') or ''}")
         if detail.get("summary"):
@@ -1068,6 +1110,44 @@ def cmd_pr_status(args):
             "fine-grained PATs cannot be granted the Checks permission (GitHub limitation); "
             "this report covers legacy commit statuses only"
         )
+
+
+def cmd_pr_status(args):
+    repo = resolve_repo(args.repo)
+    provider = resolve_provider(args.repo)
+    if args.dry_run:
+        print(f"[dry-run] would poll checks for PR #{args.pr or '<current branch>'} in {repo}")
+        emit(
+            "dry run",
+            {
+                "failed": [],
+                "pending": [],
+                "passed": 0,
+                "skipped": 0,
+                "ignored": [],
+                "no_checks": False,
+                "green": True,
+                "review": review_summary("OPEN", False, {}),
+                "dry_run": True,
+            },
+        )
+        return
+    headers = bitbucket_headers() if provider == "bitbucket" else github_headers()
+    pull, sha, report = wait_for_pr(args, provider, repo, headers)
+    if provider == "bitbucket":
+        report.update({"pr": pull["id"], "title": pull.get("title"), "url": bb_pr_url(pull, repo)})
+    else:
+        report.update({"pr": pull["number"], "title": pull.get("title"), "url": pull["html_url"]})
+        report["merge"] = merge_state_github(repo, pull, headers)
+    if report["failed"]:
+        state = "FAILED"
+    elif report["pending"]:
+        state = "PENDING"
+    elif report["no_checks"]:
+        state = "NO CHECKS"
+    else:
+        state = "GREEN"
+    print_pr_report(report, sha)
     emit(
         f"PR #{report['pr']} checks: {state} "
         f"(pass={report['passed']} fail={len(report['failed'])} "
@@ -3047,10 +3127,29 @@ def build_parser():
         "(e.g. --ignore approval for human-approval gates)",
     )
     status.add_argument(
-        "--wait", action="store_true", help="poll until no checks are pending (returns early on any failure)"
+        "--wait",
+        action="store_true",
+        help="poll until the head commit's checks have registered and none is pending (returns early on any failure)",
+    )
+    status.add_argument(
+        "--checks-grace",
+        type=int,
+        default=90,
+        help="with --wait, seconds to give a head commit's first check to register "
+        "before reporting no_checks (0 reports at once)",
+    )
+    status.add_argument(
+        "--until-reviewed",
+        action="store_true",
+        help="--wait, then keep polling until a reviewer approves or requests changes, or the PR is merged or closed",
     )
     status.add_argument("--interval", type=int, default=90, help="poll interval seconds")
-    status.add_argument("--timeout", type=int, default=3600, help="max wait seconds")
+    status.add_argument(
+        "--timeout",
+        type=int,
+        help=f"max wait seconds (default {CHECKS_WAIT_TIMEOUT_SECONDS}; {REVIEW_WAIT_TIMEOUT_SECONDS} with "
+        "--until-reviewed, so the wait ends by itself inside the two hours a background shell is allowed)",
+    )
     status.set_defaults(func=cmd_pr_status)
 
     update = sub.add_parser("update-branch", help="merge the base branch into the PR branch (GitHub only)")

@@ -1616,6 +1616,180 @@ def test_pr_status_bitbucket_reports_the_reviewers_votes(monkeypatch, capsys):
     }
 
 
+def test_rollup_reports_no_checks_instead_of_green():
+    # The regression: a commit nothing had reported on yet was read as green.
+    assert ticket_pr.rollup([], [])["no_checks"] is True
+    assert ticket_pr.rollup([], [])["green"] is False
+    only_a_gate = ticket_pr.rollup([{"name": "approval", "bucket": "pending"}], ["approval"])
+    assert only_a_gate["no_checks"] is True and only_a_gate["green"] is False
+    passed = ticket_pr.rollup([{"name": "linter", "bucket": "pass"}], [])
+    assert passed["no_checks"] is False and passed["green"] is True
+    skipped = ticket_pr.rollup([{"name": "preview", "bucket": "skip"}], [])
+    assert skipped["no_checks"] is False and skipped["green"] is True
+
+
+class _Clock:
+    """time.monotonic and time.sleep for a wait loop: sleeping is what moves the clock."""
+
+    def __init__(self, monkeypatch):
+        self.now = 0.0
+        self.sleeps = []
+        monkeypatch.setattr(ticket_pr.time, "monotonic", lambda: self.now)
+        monkeypatch.setattr(ticket_pr.time, "sleep", self.sleep)
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+def _pr_status_bitbucket(monkeypatch, capsys, statuses, argv=(), pull=None):
+    monkeypatch.setenv("BITBUCKET_USER", "me@example.com")
+    monkeypatch.setenv("BITBUCKET_TOKEN", "tok")
+    if pull is None:
+        pull = _bb_pull(98, "Drop overrides", {"uuid": "{me}", "display_name": "Me"}, [])
+        pull["state"] = "OPEN"
+        pull["source"]["commit"] = {"hash": "abc1234def"}
+    clock = _Clock(monkeypatch)
+    _record_http(monkeypatch, {"/pullrequests/98": pull, "/statuses": statuses})
+    ticket_pr.main(["pr-status", "--repo", "bitbucket:ws/slug", "--pr", "98", *argv])
+    out = capsys.readouterr().out
+    return out, json.loads(out.strip().splitlines()[-1]), clock
+
+
+def _bb_status(state):
+    return {"values": [{"key": "build", "state": state}]}
+
+
+def test_pr_status_wait_gives_a_new_commit_time_to_register_its_checks(monkeypatch, capsys):
+    statuses = [{"values": []}, {"values": []}, _bb_status("INPROGRESS"), _bb_status("SUCCESSFUL")]
+    out, result, clock = _pr_status_bitbucket(monkeypatch, capsys, statuses, ["--wait"])
+    assert "no checks on abc1234 yet" in out and "waiting on 1 check(s): build" in out
+    assert clock.sleeps == [10, 10, 90]
+    assert result["green"] is True and result["no_checks"] is False and result["passed"] == 1
+    assert "PR #98 checks: GREEN" in out
+
+
+def test_pr_status_wait_reports_no_checks_once_the_grace_is_spent(monkeypatch, capsys):
+    out, result, clock = _pr_status_bitbucket(monkeypatch, capsys, {"values": []}, ["--wait", "--checks-grace", "25"])
+    assert clock.sleeps == [10, 10, 5]
+    assert result["no_checks"] is True and result["green"] is False
+    assert "timed_out" not in result
+    assert "PR #98 checks: NO CHECKS" in out and "NO CHECKS on abc1234" in out
+
+
+def test_pr_status_wait_starts_the_grace_over_when_a_push_moves_the_head(monkeypatch, capsys):
+    monkeypatch.setenv("BITBUCKET_USER", "me@example.com")
+    monkeypatch.setenv("BITBUCKET_TOKEN", "tok")
+    pulls = []
+    for sha in ("aaaaaaa1", "aaaaaaa1", "bbbbbbb2", "bbbbbbb2"):
+        pull = _bb_pull(98, "Drop overrides", {"uuid": "{me}", "display_name": "Me"}, [])
+        pull["state"] = "OPEN"
+        pull["source"]["commit"] = {"hash": sha}
+        pulls.append(pull)
+    clock = _Clock(monkeypatch)
+    statuses = [_bb_status("INPROGRESS"), _bb_status("INPROGRESS"), {"values": []}, _bb_status("SUCCESSFUL")]
+    _record_http(monkeypatch, {"/pullrequests/98": pulls, "/statuses": statuses})
+    ticket_pr.main(["pr-status", "--repo", "bitbucket:ws/slug", "--pr", "98", "--wait", "--checks-grace", "30"])
+    out = capsys.readouterr().out
+    result = json.loads(out.strip().splitlines()[-1])
+    # 180s into the wait the new head has no check yet: it still gets its own 30s
+    assert clock.sleeps == [90, 90, 10]
+    assert "no checks on bbbbbbb yet" in out
+    assert result["green"] is True and result["no_checks"] is False
+
+
+def test_pr_status_without_wait_reports_no_checks_at_once(monkeypatch, capsys):
+    out, result, clock = _pr_status_bitbucket(monkeypatch, capsys, {"values": []})
+    assert clock.sleeps == []
+    assert result["no_checks"] is True and result["green"] is False
+    assert "PR #98 checks: NO CHECKS" in out
+
+
+def test_pr_status_wait_still_returns_at_once_on_a_failure(monkeypatch, capsys):
+    out, result, clock = _pr_status_bitbucket(monkeypatch, capsys, _bb_status("FAILED"), ["--wait"])
+    assert clock.sleeps == []
+    assert result["failed"] == ["build"] and result["green"] is False and result["no_checks"] is False
+    assert "PR #98 checks: FAILED" in out
+
+
+def _bb_review_pull(vote=None, state="OPEN"):
+    """PR 98 with one reviewer, who has voted ``vote`` (approved / changes_requested) or not yet."""
+    alex = {"uuid": "{al}", "display_name": "Alex Reviewer"}
+    participants = [{"user": alex, "role": "REVIEWER", "approved": vote == "approved", "state": vote}] if vote else []
+    pull = _bb_pull(98, "Drop overrides", {"uuid": "{me}", "display_name": "Me"}, [alex], participants)
+    pull["state"] = state
+    pull["source"]["commit"] = {"hash": "abc1234def"}
+    return pull
+
+
+def test_pr_status_until_reviewed_waits_for_the_reviewers_vote(monkeypatch, capsys):
+    pulls = [_bb_review_pull(), _bb_review_pull(), _bb_review_pull("approved")]
+    out, result, clock = _pr_status_bitbucket(
+        monkeypatch, capsys, _bb_status("SUCCESSFUL"), ["--until-reviewed"], pull=pulls
+    )
+    assert clock.sleeps == [90, 90]
+    assert "waiting on the review (review: awaiting Alex Reviewer) ..." in out
+    assert "review: approved by Alex Reviewer" in out
+    assert result["review"]["approved"] is True and result["green"] is True
+    assert "timed_out" not in result
+
+
+def test_pr_status_until_reviewed_ends_on_requested_changes_and_on_a_merge(monkeypatch, capsys):
+    pulls = [_bb_review_pull(), _bb_review_pull("changes_requested")]
+    _, result, clock = _pr_status_bitbucket(
+        monkeypatch, capsys, _bb_status("SUCCESSFUL"), ["--until-reviewed"], pull=pulls
+    )
+    assert clock.sleeps == [90] and result["review"]["changes_requested_by"] == ["Alex Reviewer"]
+    out, result, clock = _pr_status_bitbucket(
+        monkeypatch, capsys, _bb_status("SUCCESSFUL"), ["--until-reviewed"], pull=_bb_review_pull(state="MERGED")
+    )
+    assert clock.sleeps == [] and result["review"]["state"] == "MERGED" and "PR is MERGED" in out
+
+
+def test_pr_status_until_reviewed_waits_out_the_checks_first(monkeypatch, capsys):
+    statuses = [_bb_status("INPROGRESS"), _bb_status("SUCCESSFUL"), _bb_status("SUCCESSFUL")]
+    pulls = [_bb_review_pull(), _bb_review_pull(), _bb_review_pull("approved")]
+    out, result, clock = _pr_status_bitbucket(monkeypatch, capsys, statuses, ["--until-reviewed"], pull=pulls)
+    assert clock.sleeps == [90, 90]
+    assert out.index("waiting on 1 check(s): build") < out.index("waiting on the review")
+    assert result["review"]["approved"] is True
+
+
+def test_pr_status_until_reviewed_waits_in_a_repo_with_no_checks(monkeypatch, capsys):
+    pulls = [_bb_review_pull(), _bb_review_pull("approved")]
+    _, result, clock = _pr_status_bitbucket(
+        monkeypatch, capsys, {"values": []}, ["--until-reviewed", "--checks-grace", "0"], pull=pulls
+    )
+    assert clock.sleeps == [90]
+    assert result["no_checks"] is True and result["review"]["approved"] is True
+
+
+def test_pr_status_until_reviewed_returns_a_failed_check_at_once(monkeypatch, capsys):
+    _, result, clock = _pr_status_bitbucket(
+        monkeypatch, capsys, _bb_status("FAILED"), ["--until-reviewed"], pull=_bb_review_pull()
+    )
+    assert clock.sleeps == [] and result["failed"] == ["build"] and result["review"]["approved"] is False
+
+
+def test_pr_status_until_reviewed_times_out_inside_two_hours_and_says_to_run_it_again(monkeypatch, capsys):
+    out, result, clock = _pr_status_bitbucket(
+        monkeypatch, capsys, _bb_status("SUCCESSFUL"), ["--until-reviewed", "--interval", "300"], pull=_bb_review_pull()
+    )
+    # a background shell is stopped at 7200s: the wait has to end by itself before that
+    assert sum(clock.sleeps) == 6600 and clock.now < 7200
+    assert result["timed_out"] is True and result["waiting_on"] == "review"
+    assert "TIMED OUT after 6600s with no review yet" in out and "run the same command again" in out
+
+
+def test_pr_status_wait_timeout_names_the_checks_it_was_waiting_on(monkeypatch, capsys):
+    out, result, clock = _pr_status_bitbucket(
+        monkeypatch, capsys, _bb_status("INPROGRESS"), ["--wait", "--timeout", "100"]
+    )
+    assert clock.sleeps == [90, 90]
+    assert result["timed_out"] is True and result["waiting_on"] == "checks" and result["pending"] == ["build"]
+    assert "TIMED OUT after 100s still waiting on checks" in out
+
+
 def test_review_rollup_bitbucket_reports_a_merged_pr():
     pull = _bb_pull(9, "Done", {"display_name": "Me"}, [], [])
     pull["state"] = "MERGED"

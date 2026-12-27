@@ -170,6 +170,14 @@ context's own user-level CLAUDE.md.
   with action `settle`; never call a thread settled without that call.
 - Watch a long job with a background Bash that polls a log on the host and
   exits on the event, never with CronCreate or cloud routines.
+- Never call T3's `watch_pull_request` or its issue tools: T3 reads PRs and
+  issues through one machine-wide sign-in, which cannot see every context's
+  repos. Watch a PR in a background Bash with `ticket_pr.py pr-status`:
+  `--wait` for its checks, `--until-reviewed` for its reviewer. Never write a
+  polling loop for either by hand.
+- A background wait that ends with `timed_out`, or is stopped at the shell's
+  two-hour limit, has not finished: start the same command again at once,
+  without asking, until it returns its result or I say stop.
 - A watcher over ssh exits on the log's end line, never on `pgrep -f`, which
   matches its own command line.
 - If T3's `preview_snapshot` times out once, take the screenshot with headless
