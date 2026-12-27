@@ -1771,6 +1771,31 @@ def test_pr_status_until_reviewed_returns_a_failed_check_at_once(monkeypatch, ca
     assert clock.sleeps == [] and result["failed"] == ["build"] and result["review"]["approved"] is False
 
 
+def test_pr_status_until_reviewed_never_waits_when_nobody_was_asked(monkeypatch, capsys):
+    # The regression: a PR was polled for two days before any reviewer had been requested.
+    statuses = [_bb_status("INPROGRESS"), _bb_status("SUCCESSFUL")]
+    out, result, clock = _pr_status_bitbucket(monkeypatch, capsys, statuses, ["--until-reviewed"])
+    assert clock.sleeps == [90]  # the checks, never the review
+    assert result["no_reviewer"] is True and "timed_out" not in result
+    assert "NOBODY ASKED: no reviewer is requested" in out and "Run request-review first" in out
+    draft = _bb_review_pull()
+    draft["draft"] = True
+    out, result, clock = _pr_status_bitbucket(
+        monkeypatch, capsys, _bb_status("SUCCESSFUL"), ["--until-reviewed"], pull=draft
+    )
+    assert clock.sleeps == [] and result["no_reviewer"] is True
+    assert "NOBODY ASKED: it is still a draft" in out
+
+
+def test_pr_status_until_reviewed_reports_a_vote_on_a_draft_instead_of_no_reviewer(monkeypatch, capsys):
+    draft = _bb_review_pull("approved")
+    draft["draft"] = True
+    _, result, clock = _pr_status_bitbucket(
+        monkeypatch, capsys, _bb_status("SUCCESSFUL"), ["--until-reviewed"], pull=draft
+    )
+    assert clock.sleeps == [] and result["review"]["approved"] is True and "no_reviewer" not in result
+
+
 def test_pr_status_until_reviewed_times_out_inside_two_hours_and_says_to_run_it_again(monkeypatch, capsys):
     out, result, clock = _pr_status_bitbucket(
         monkeypatch, capsys, _bb_status("SUCCESSFUL"), ["--until-reviewed", "--interval", "300"], pull=_bb_review_pull()

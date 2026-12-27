@@ -1030,6 +1030,11 @@ def review_settled(review):
     return review["state"] != "OPEN" or review["approved"] or bool(review["changes_requested_by"])
 
 
+def review_unrequested(review):
+    """True while nobody has been asked: a draft notifies no one, nor does a PR with no reviewer."""
+    return review["state"] == "OPEN" and (review["draft"] or not review["reviewers"])
+
+
 def wait_for_pr(args, provider, repo, headers):
     """Read a PR's checks and review, polling under --wait until they settle: (pull, sha, report).
 
@@ -1040,8 +1045,10 @@ def wait_for_pr(args, provider, repo, headers):
     push mid-wait starts over.
 
     --until-reviewed then keeps polling until a reviewer approves or requests
-    changes, or the PR is merged or closed. A wait that runs out says what it
-    was still waiting on (``timed_out`` with ``waiting_on``).
+    changes, or the PR is merged or closed. It never waits on a PR nobody has
+    been asked to review (a draft, or no reviewer requested): that ends at once
+    as ``no_reviewer``. A wait that runs out says what it was still waiting on
+    (``timed_out`` with ``waiting_on``).
     """
     wait = args.wait or args.until_reviewed
     timeout = args.timeout
@@ -1067,6 +1074,9 @@ def wait_for_pr(args, provider, repo, headers):
             report["review"] = pr_review(provider, repo, pull, headers)
             if review_settled(report["review"]):
                 break
+            if review_unrequested(report["review"]):
+                report["no_reviewer"] = True
+                break
             pause, waiting_on = args.interval, "review"
             waiting = f"waiting on the review ({review_line(report['review'])})"
         else:
@@ -1091,6 +1101,9 @@ def print_pr_report(report, sha):
         )
     elif report.get("timed_out"):
         print(f"TIMED OUT after {report['waited_seconds']}s still waiting on checks")
+    if report.get("no_reviewer"):
+        why = "it is still a draft" if report["review"]["draft"] else "no reviewer is requested"
+        print(f"NOBODY ASKED: {why}, so nobody has been asked to review this PR. Run request-review first")
     if report["no_checks"]:
         print(
             f"NO CHECKS on {sha[:7]}: none has registered on the head commit, "
@@ -3141,7 +3154,8 @@ def build_parser():
     status.add_argument(
         "--until-reviewed",
         action="store_true",
-        help="--wait, then keep polling until a reviewer approves or requests changes, or the PR is merged or closed",
+        help="--wait, then keep polling until a reviewer approves or requests changes, or the PR is merged or "
+        "closed; ends at once as no_reviewer on a draft or a PR with no reviewer requested",
     )
     status.add_argument("--interval", type=int, default=90, help="poll interval seconds")
     status.add_argument(
