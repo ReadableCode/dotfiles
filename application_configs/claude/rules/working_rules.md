@@ -24,8 +24,12 @@ context's own user-level CLAUDE.md.
   Short plain prose.
 - Never push a tool-minted temporary branch (`t3code/<hash>`); rename it to
   the ticket branch first.
-- After a merge I asked for, delete the PR's head branch on the remote and
-  locally once the PR shows merged.
+- After a merge I asked for, the PR's head branch goes, remote and local, once
+  the PR shows merged. `ticket_pr.py merge-pr` removes the remote one itself
+  and says so (`branch_deleted`), so delete only the local one, never with
+  `git push --delete`. When it kept the branch, report its reason. A GitHub
+  branch left by a queued auto-merge goes with `ticket_pr.py delete-branch`
+  once the PR shows merged.
 
 ## Answering versus acting
 

@@ -1302,8 +1302,25 @@ def test_delete_branch_deletes_the_ref(monkeypatch, capsys):
     assert calls == [
         ("GET", "https://api.github.com/repos/acme/widgets"),
         ("GET", "https://api.github.com/repos/acme/widgets/pulls?state=open&head=acme:bot/npm/x-1"),
+        ("GET", "https://api.github.com/repos/acme/widgets/pulls?state=open&base=bot/npm/x-1"),
         ("DELETE", "https://api.github.com/repos/acme/widgets/git/refs/heads/bot/npm/x-1"),
     ]
+
+
+def test_delete_branch_refuses_the_base_of_an_open_pr(monkeypatch, capsys):
+    # Deleting a branch other PRs merge into closes those PRs.
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    calls = _record_http(
+        monkeypatch,
+        {
+            "/repos/acme/widgets": {"default_branch": "master"},
+            "head=acme:feature/x": [[]],
+            "base=feature/x": [[{"number": 9}]],
+        },
+    )
+    with pytest.raises(SystemExit, match="feature/x is the base of open PR #9; not deleting it"):
+        ticket_pr.main(["delete-branch", "--repo", "acme/widgets", "--branch", "feature/x"])
+    assert not any(method == "DELETE" for method, _url, _payload in calls)
 
 
 def test_delete_branch_refuses_default_branch_and_open_pr_head(monkeypatch, capsys):
@@ -2554,11 +2571,32 @@ def _github_pull(state, auto_merge=None):
         "number": 12,
         "node_id": "PR_node",
         "html_url": "https://github.com/owner/name/pull/12",
-        "head": {"sha": "abc123"},
+        "head": {"sha": "abc123", "ref": "feature/x", "repo": {"full_name": "owner/name"}},
         "mergeable": True,
         "mergeable_state": state,
         "auto_merge": auto_merge,
     }
+
+
+def _branch_free():
+    """What GitHub answers while nothing stops a merged PR's head branch from being deleted.
+
+    _record_http reads a list as a queue of answers, so each list of open PRs is queued once.
+    """
+    return {
+        "/repos/owner/name": {"default_branch": "master"},
+        "head=owner:feature/x": [[]],
+        "base=feature/x": [[]],
+        "/git/refs/heads/feature/x": {},
+    }
+
+
+BRANCH_CALLS = [
+    ("GET", "https://api.github.com/repos/owner/name", None),
+    ("GET", "https://api.github.com/repos/owner/name/pulls?state=open&head=owner:feature/x", None),
+    ("GET", "https://api.github.com/repos/owner/name/pulls?state=open&base=feature/x", None),
+    ("DELETE", "https://api.github.com/repos/owner/name/git/refs/heads/feature/x", None),
+]
 
 
 def test_merge_state_github_reads_a_full_pull_without_another_request(monkeypatch):
@@ -2596,12 +2634,77 @@ def test_merge_pr_dry_run_is_parseable(monkeypatch, capsys):
 
 def test_merge_pr_merges_a_clean_pr_pinned_to_its_head(monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_TOKEN", "tok")
-    calls = _record_http(monkeypatch, {"/merge": {"sha": "def456", "merged": True}, "/pulls/12": _github_pull("clean")})
+    calls = _record_http(
+        monkeypatch, {"/merge": {"sha": "def456", "merged": True}, "/pulls/12": _github_pull("clean"), **_branch_free()}
+    )
     ticket_pr.main(["merge-pr", "--repo", "owner/name", "--pr", "12"])
     base = "https://api.github.com/repos/owner/name/pulls/12"
-    assert calls == [("GET", base, None), ("PUT", f"{base}/merge", {"merge_method": "squash", "sha": "abc123"})]
-    result = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    merge_calls = [("GET", base, None), ("PUT", f"{base}/merge", {"merge_method": "squash", "sha": "abc123"})]
+    # the head branch goes only after the merge, and only once nothing else uses it
+    assert calls == merge_calls + BRANCH_CALLS
+    out = capsys.readouterr().out
+    assert "PR #12 merged (squash): def456; branch feature/x deleted" in out
+    result = json.loads(out.strip().splitlines()[-1])
     assert result["merged"] is True and result["sha"] == "def456"
+    assert (
+        result["branch"] == "feature/x" and result["branch_deleted"] is True and result["branch_kept_because"] is None
+    )
+
+
+def _merge_clean_pr(monkeypatch, capsys, responses=None, pull=None):
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    answers = {"/merge": {"sha": "def456", "merged": True}, "/pulls/12": pull or _github_pull("clean")}
+    calls = _record_http(monkeypatch, {**answers, **_branch_free(), **(responses or {})})
+    ticket_pr.main(["merge-pr", "--repo", "owner/name", "--pr", "12"])
+    return calls, json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+
+
+def test_merge_pr_keeps_a_branch_an_open_pr_still_merges_into(monkeypatch, capsys):
+    calls, result = _merge_clean_pr(monkeypatch, capsys, {"base=feature/x": [[{"number": 30}]]})
+    assert not any(method == "DELETE" for method, _url, _payload in calls)
+    assert result["merged"] is True and result["branch_deleted"] is False
+    assert result["branch_kept_because"] == "feature/x is the base of open PR #30"
+
+
+def test_merge_pr_leaves_a_forks_branch_alone(monkeypatch, capsys):
+    pull = _github_pull("clean")
+    pull["head"]["repo"] = {"full_name": "someone/name"}
+    calls, result = _merge_clean_pr(monkeypatch, capsys, pull=pull)
+    assert [method for method, _url, _payload in calls] == ["GET", "PUT"]
+    assert result["merged"] is True and result["branch_deleted"] is False
+    assert result["branch_kept_because"] == "the head branch is not in this repo"
+
+
+def _failing_delete(monkeypatch, message):
+    """http_json that answers like _branch_free but fails the DELETE with ``message``."""
+    answers = {"/merge": {"sha": "def456", "merged": True}, "/pulls/12": _github_pull("clean"), **_branch_free()}
+
+    def fake_http(method, url, headers, payload=None, **kwargs):
+        if method == "DELETE":
+            raise SystemExit(f"DELETE {url} failed: HTTP {message}")
+        resp = next(resp for suffix, resp in answers.items() if url.endswith(suffix))
+        return resp.pop(0) if isinstance(resp, list) else resp
+
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    monkeypatch.setattr(ticket_pr, "http_json", fake_http)
+
+
+def test_merge_pr_counts_a_branch_github_already_deleted_as_deleted(monkeypatch, capsys):
+    # A repo with delete-on-merge removes the branch itself before the DELETE lands.
+    _failing_delete(monkeypatch, '422\n{"message":"Reference does not exist"}')
+    ticket_pr.main(["merge-pr", "--repo", "owner/name", "--pr", "12"])
+    result = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert result["merged"] is True and result["branch_deleted"] is True
+
+
+def test_merge_pr_reports_a_branch_it_could_not_delete_without_failing_the_merge(monkeypatch, capsys):
+    _failing_delete(monkeypatch, '403\n{"message":"Resource not accessible"}')
+    ticket_pr.main(["merge-pr", "--repo", "owner/name", "--pr", "12"])
+    out = capsys.readouterr().out
+    result = json.loads(out.strip().splitlines()[-1])
+    assert result["merged"] is True and result["branch_deleted"] is False
+    assert result["branch_kept_because"].endswith("failed: HTTP 403")
+    assert "branch feature/x kept: DELETE" in out
 
 
 def test_merge_pr_waits_out_an_unknown_state_after_a_push(monkeypatch, capsys):
@@ -2609,11 +2712,15 @@ def test_merge_pr_waits_out_an_unknown_state_after_a_push(monkeypatch, capsys):
     monkeypatch.setattr(ticket_pr.time, "sleep", lambda seconds: None)
     calls = _record_http(
         monkeypatch,
-        {"/merge": {"sha": "def456", "merged": True}, "/pulls/12": [_github_pull("unknown"), _github_pull("clean")]},
+        {
+            "/merge": {"sha": "def456", "merged": True},
+            "/pulls/12": [_github_pull("unknown"), _github_pull("clean")],
+            **_branch_free(),
+        },
     )
     ticket_pr.main(["merge-pr", "--repo", "owner/name", "--pr", "12"])
     base = "https://api.github.com/repos/owner/name/pulls/12"
-    assert calls == [
+    assert calls[:3] == [
         ("GET", base, None),
         ("GET", base, None),
         ("PUT", f"{base}/merge", {"merge_method": "squash", "sha": "abc123"}),
@@ -2637,8 +2744,11 @@ def test_merge_pr_enables_auto_merge_while_blocked(monkeypatch, capsys):
         ("GET", "https://api.github.com/repos/owner/name/pulls/12"),
     ]
     assert calls[1][2]["variables"] == {"id": "PR_node", "method": "SQUASH"}
-    result = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    out = capsys.readouterr().out
+    result = json.loads(out.strip().splitlines()[-1])
     assert result["auto_merge"] is True and result["merged"] is False
+    # nothing is merged yet, so the branch is still needed
+    assert result["branch_deleted"] is False and "its branch stays until then" in out
 
 
 def test_merge_pr_refuses_a_pr_with_a_failing_check(monkeypatch):
@@ -2652,11 +2762,12 @@ def test_merge_pr_refuses_a_pr_with_a_failing_check(monkeypatch):
 def test_merge_pr_merges_a_pr_with_a_failing_check_when_allowed(monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_TOKEN", "tok")
     calls = _record_http(
-        monkeypatch, {"/merge": {"sha": "def456", "merged": True}, "/pulls/12": _github_pull("unstable")}
+        monkeypatch,
+        {"/merge": {"sha": "def456", "merged": True}, "/pulls/12": _github_pull("unstable"), **_branch_free()},
     )
     ticket_pr.main(["merge-pr", "--repo", "owner/name", "--pr", "12", "--allow-failing-checks"])
     base = "https://api.github.com/repos/owner/name/pulls/12"
-    assert calls == [("GET", base, None), ("PUT", f"{base}/merge", {"merge_method": "squash", "sha": "abc123"})]
+    assert calls[:2] == [("GET", base, None), ("PUT", f"{base}/merge", {"merge_method": "squash", "sha": "abc123"})]
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["merged"] is True
 
 
@@ -2732,29 +2843,74 @@ def _bb_env(monkeypatch):
 
 
 BB_PULL_URL = "https://api.bitbucket.org/2.0/repositories/ws/slug/pullrequests/98"
+BB_BRANCH_URL = "https://api.bitbucket.org/2.0/repositories/ws/slug/refs/branches/ACME-98"
+
+
+def _bb_branch_free():
+    """No open PR targets the source branch, and the branch is gone (404) once the merge closed it."""
+    return {"ACME-98%22": {"values": []}, "/refs/branches/ACME-98": None}
 
 
 def test_merge_pr_bitbucket_merges_an_approved_pr_with_the_repo_default(monkeypatch, capsys):
     _bb_env(monkeypatch)
     merged = {**_bb_merge_pull(state="MERGED"), "merge_commit": {"hash": "def456"}}
     calls = _record_http(
-        monkeypatch, {"/pullrequests/98": _bb_merge_pull(), "/statuses": {"values": []}, "/merge": merged}
+        monkeypatch,
+        {"/pullrequests/98": _bb_merge_pull(), "/statuses": {"values": []}, "/merge": merged, **_bb_branch_free()},
     )
     ticket_pr.main(["merge-pr", "--repo", "bitbucket:ws/slug", "--pr", "98"])
-    assert calls[-1] == ("POST", f"{BB_PULL_URL}/merge", {"type": "pullrequest"})
-    result = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    # the merge closes the source branch, and the result is read back from the repo
+    assert calls[-2:] == [
+        ("POST", f"{BB_PULL_URL}/merge", {"type": "pullrequest", "close_source_branch": True}),
+        ("GET", BB_BRANCH_URL, None),
+    ]
+    out = capsys.readouterr().out
+    assert "branch ACME-98 deleted" in out
+    result = json.loads(out.strip().splitlines()[-1])
     assert result["merged"] is True and result["sha"] == "def456" and result["merge_strategy"] is None
     assert result["review"]["state"] == "MERGED"
+    assert result["branch"] == "ACME-98" and result["branch_deleted"] is True
+
+
+def test_merge_pr_bitbucket_keeps_a_source_branch_an_open_pr_targets(monkeypatch, capsys):
+    _bb_env(monkeypatch)
+    merged = {**_bb_merge_pull(state="MERGED"), "merge_commit": {"hash": "def456"}}
+    calls = _record_http(
+        monkeypatch,
+        {
+            "/pullrequests/98": _bb_merge_pull(),
+            "/statuses": {"values": []},
+            "/merge": merged,
+            "ACME-98%22": {"values": [{"id": 120}]},
+        },
+    )
+    ticket_pr.main(["merge-pr", "--repo", "bitbucket:ws/slug", "--pr", "98"])
+    assert calls[-1] == ("POST", f"{BB_PULL_URL}/merge", {"type": "pullrequest", "close_source_branch": False})
+    result = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert result["merged"] is True and result["branch_deleted"] is False
+    assert result["branch_kept_because"] == "open PR #120 targets it"
+
+
+def test_merge_pr_bitbucket_says_so_when_the_branch_is_still_listed(monkeypatch, capsys):
+    _bb_env(monkeypatch)
+    merged = {**_bb_merge_pull(state="MERGED"), "merge_commit": {"hash": "def456"}}
+    answers = {"/pullrequests/98": _bb_merge_pull(), "/statuses": {"values": []}, "/merge": merged}
+    _record_http(monkeypatch, {**answers, **_bb_branch_free(), "/refs/branches/ACME-98": {"name": "ACME-98"}})
+    ticket_pr.main(["merge-pr", "--repo", "bitbucket:ws/slug", "--pr", "98"])
+    result = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert result["merged"] is True and result["branch_deleted"] is False
+    assert "still lists it" in result["branch_kept_because"]
 
 
 def test_merge_pr_bitbucket_maps_the_method_to_a_strategy(monkeypatch, capsys):
     _bb_env(monkeypatch)
     merged = {**_bb_merge_pull(state="MERGED"), "merge_commit": {"hash": "def456"}}
     calls = _record_http(
-        monkeypatch, {"/pullrequests/98": _bb_merge_pull(), "/statuses": {"values": []}, "/merge": merged}
+        monkeypatch,
+        {"/pullrequests/98": _bb_merge_pull(), "/statuses": {"values": []}, "/merge": merged, **_bb_branch_free()},
     )
     ticket_pr.main(["merge-pr", "--repo", "bitbucket:ws/slug", "--pr", "98", "--method", "merge"])
-    assert calls[-1][2] == {"type": "pullrequest", "merge_strategy": "merge_commit"}
+    assert calls[-2][2] == {"type": "pullrequest", "close_source_branch": True, "merge_strategy": "merge_commit"}
 
 
 def test_merge_pr_bitbucket_follows_a_slow_merge_to_its_end(monkeypatch, capsys):
@@ -2764,10 +2920,16 @@ def test_merge_pr_bitbucket_follows_a_slow_merge_to_its_end(monkeypatch, capsys)
     merged = {**_bb_merge_pull(state="MERGED"), "merge_commit": {"hash": "def456"}}
     calls = _record_http(
         monkeypatch,
-        {"/pullrequests/98": [_bb_merge_pull(), _bb_merge_pull(), merged], "/statuses": {"values": []}, "/merge": {}},
+        {
+            "/pullrequests/98": [_bb_merge_pull(), _bb_merge_pull(), merged],
+            "/statuses": {"values": []},
+            "/merge": {},
+            **_bb_branch_free(),
+        },
     )
     ticket_pr.main(["merge-pr", "--repo", "bitbucket:ws/slug", "--pr", "98"])
-    assert [c[0] for c in calls] == ["GET", "GET", "POST", "GET", "GET"]
+    # the PR, its builds, PRs into its branch, the merge, two reads until MERGED, the branch
+    assert [c[0] for c in calls] == ["GET", "GET", "GET", "POST", "GET", "GET", "GET"]
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["sha"] == "def456"
 
 

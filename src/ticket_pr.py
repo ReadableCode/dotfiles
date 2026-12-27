@@ -1345,11 +1345,66 @@ MERGE_NOW_STATES = ("clean", "has_hooks")
 BITBUCKET_MERGE_STRATEGIES = {"merge": "merge_commit", "rebase": "rebase_merge", "squash": "squash"}
 
 
+def github_branch_blocker(repo, branch, headers):
+    """Why a GitHub branch must stay, or None: the default branch, or one an open PR uses as head or base."""
+    info = http_json("GET", f"{GITHUB_API}/repos/{repo}", headers)
+    if branch == info["default_branch"]:
+        return f"{branch} is the default branch of {repo}"
+    owner = repo.split("/")[0]
+    sides = (
+        ("head", urllib.parse.quote(f"{owner}:{branch}", safe=":/")),
+        ("base", urllib.parse.quote(branch, safe="/")),  # deleting a base branch closes the PRs into it
+    )
+    for side, value in sides:
+        open_prs = http_json("GET", f"{GITHUB_API}/repos/{repo}/pulls?state=open&{side}={value}", headers)
+        if open_prs:
+            numbers = ", ".join(f"#{pr['number']}" for pr in open_prs)
+            return f"{branch} is the {side} of open PR {numbers}"
+    return None
+
+
+def delete_merged_head_github(repo, pull, headers):
+    """
+    Delete a just-merged PR's head branch: (deleted, why it was kept). The
+    merge has already happened, so nothing here exits; a branch that cannot go
+    is reported. A fork's branch is not ours to delete.
+    """
+    head = pull["head"]
+    branch = head.get("ref")
+    if not branch or (head.get("repo") or {}).get("full_name") != repo:
+        return False, "the head branch is not in this repo"
+    try:
+        blocker = github_branch_blocker(repo, branch, headers)
+        if blocker:
+            return False, blocker
+        http_json("DELETE", f"{GITHUB_API}/repos/{repo}/git/refs/heads/{branch}", headers)
+    except SystemExit as err:
+        if "Reference does not exist" in str(err):
+            return True, None  # the repo's own delete-on-merge got there first
+        return False, str(err).splitlines()[0]
+    return True, None
+
+
+def bb_open_prs_into(repo, branch, headers):
+    """Open Bitbucket PRs whose destination is ``branch``: closing that branch would strand them."""
+    query = urllib.parse.quote(f'state="OPEN" AND destination.branch.name="{branch}"')
+    return list(bb_paginate(f"{BITBUCKET_API}/repositories/{repo}/pullrequests?q={query}", headers))
+
+
+def branch_outcome(branch, deleted, kept_because):
+    """The branch part of a merge result, and its words for the human line."""
+    fields = {"branch": branch, "branch_deleted": deleted, "branch_kept_because": kept_because}
+    return fields, (f"branch {branch} deleted" if deleted else f"branch {branch} kept: {kept_because}")
+
+
 def cmd_merge_pr(args):
     """
     Merge a GitHub PR, or have GitHub merge it once it is allowed to. A PR
     GitHub already calls mergeable merges at once, pinned to the head sha that
-    was read so a later push cannot slip in. A PR blocked on its approval or
+    was read so a later push cannot slip in, and its head branch is then
+    deleted from the remote (``branch_deleted``; kept, with the reason, when it
+    is a fork's, the default branch, or one an open PR still uses). A PR
+    queued for auto-merge keeps its branch until it merges. A PR blocked on its approval or
     its required checks gets auto-merge enabled, so GitHub merges it the moment
     they land; GitHub refuses auto-merge on a PR that can already merge, hence
     the split. Any other state (a conflict, a base that must be current, a
@@ -1370,8 +1425,8 @@ def cmd_merge_pr(args):
         return
     if args.dry_run:
         print(
-            f"[dry-run] would {args.method}-merge PR #{args.pr or '<current branch>'} in {repo}, "
-            "or enable auto-merge while it waits on approval or checks"
+            f"[dry-run] would {args.method}-merge PR #{args.pr or '<current branch>'} in {repo} "
+            "and delete its head branch, or enable auto-merge while it waits on approval or checks"
         )
         emit("dry run", {"merged": False, "auto_merge": False, "dry_run": True})
         return
@@ -1392,9 +1447,18 @@ def cmd_merge_pr(args):
         merged = http_json(
             "PUT", f"{pull_url}/merge", headers, payload={"merge_method": args.method, "sha": pull["head"]["sha"]}
         )
+        deleted, kept_because = delete_merged_head_github(repo, pull, headers)
+        branch, words = branch_outcome(pull["head"].get("ref"), deleted, kept_because)
         emit(
-            f"PR #{number} merged ({args.method}): {merged.get('sha')}",
-            {**result, "merge_method": args.method, "merged": True, "auto_merge": False, "sha": merged.get("sha")},
+            f"PR #{number} merged ({args.method}): {merged.get('sha')}; {words}",
+            {
+                **result,
+                "merge_method": args.method,
+                "merged": True,
+                "auto_merge": False,
+                "sha": merged.get("sha"),
+                **branch,
+            },
         )
         return
     if state != "blocked":
@@ -1423,8 +1487,9 @@ def cmd_merge_pr(args):
             raise SystemExit(f"PR #{number} shows no auto-merge after the enable mutation")
     method = pull["auto_merge"].get("merge_method") or args.method
     emit(
-        f"PR #{number} will {method}-merge automatically once its approval and required checks land",
-        {**result, "merge_method": method, "merged": False, "auto_merge": True},
+        f"PR #{number} will {method}-merge automatically once its approval and required checks land; "
+        "its branch stays until then",
+        {**result, "merge_method": method, "merged": False, "auto_merge": True, "branch_deleted": False},
     )
 
 
@@ -1436,14 +1501,19 @@ def _merge_pr_bitbucket(args, repo):
     draft, approved with no changes requested, and has no failing or pending
     build; anything else is reported, never worked around. With no --method
     the repo's own default strategy applies. A slow merge answers 202 with no
-    body, so the PR's own state decides when it is done.
+    body, so the PR's own state decides when it is done. The merge closes the
+    source branch (``branch_deleted``, read back from the repo) unless an open
+    PR still targets it.
     """
     if args.disable_auto_merge:
         raise SystemExit("Bitbucket has no queued auto-merge to clear")
     strategy = BITBUCKET_MERGE_STRATEGIES.get(args.method)
     label = strategy or "repo default strategy"
     if args.dry_run:
-        print(f"[dry-run] would merge PR #{args.pr or '<current branch>'} in {repo} ({label}) once it is approved")
+        print(
+            f"[dry-run] would merge PR #{args.pr or '<current branch>'} in {repo} ({label}) once it is approved, "
+            "closing its source branch"
+        )
         emit("dry run", {"merged": False, "auto_merge": False, "dry_run": True})
         return
     headers = bitbucket_headers()
@@ -1473,7 +1543,13 @@ def _merge_pr_bitbucket(args, repo):
         blockers.append("builds not green: " + ", ".join(checks["failed"] + checks["pending"]))
     if blockers:
         raise SystemExit(f"PR #{number} cannot merge: {'; '.join(blockers)}")
-    payload = {"type": "pullrequest", **({"merge_strategy": strategy} if strategy else {})}
+    branch = pull["source"]["branch"]["name"]
+    dependents = bb_open_prs_into(repo, branch, headers)
+    payload = {
+        "type": "pullrequest",
+        "close_source_branch": not dependents,
+        **({"merge_strategy": strategy} if strategy else {}),
+    }
     merged = http_json("POST", f"{pull_url}/merge", headers, payload=payload, timeout=120)
     for _ in range(20):
         if (merged or {}).get("state") == "MERGED":
@@ -1483,8 +1559,15 @@ def _merge_pr_bitbucket(args, repo):
     else:
         raise SystemExit(f"PR #{number} was sent to merge but still shows {merged.get('state')!r}")
     merge_sha = (merged.get("merge_commit") or {}).get("hash")
+    if dependents:
+        deleted, kept_because = False, "open PR " + ", ".join(f"#{pr['id']}" for pr in dependents) + " targets it"
+    else:
+        ref_url = f"{BITBUCKET_API}/repositories/{repo}/refs/branches/{urllib.parse.quote(branch, safe='/')}"
+        deleted = http_json("GET", ref_url, headers, tolerate=(404,)) is None
+        kept_because = None if deleted else "Bitbucket was told to close it and still lists it"
+    branch_fields, words = branch_outcome(branch, deleted, kept_because)
     emit(
-        f"PR #{number} merged ({label}): {merge_sha}",
+        f"PR #{number} merged ({label}): {merge_sha}; {words}",
         {
             "pr": number,
             "url": bb_pr_url(merged, repo),
@@ -1493,6 +1576,7 @@ def _merge_pr_bitbucket(args, repo):
             "merged": True,
             "auto_merge": False,
             "sha": merge_sha,
+            **branch_fields,
         },
     )
 
@@ -2860,22 +2944,16 @@ def cmd_delete_branch(args):
     """
     Delete one branch from a GitHub repo, for the head branch of a PR that was
     closed or merged. Refuses the repo's default branch and any branch an open
-    PR still uses, so it never closes a PR as a side effect.
+    PR still uses as its head or base, so it never closes a PR as a side effect.
     """
     provider, repo = repo_spec(args.repo)
     if provider != "github":
         raise SystemExit("delete-branch is GitHub-only")
     headers = github_headers()
     if not args.dry_run:
-        info = http_json("GET", f"{GITHUB_API}/repos/{repo}", headers)
-        if args.branch == info["default_branch"]:
-            raise SystemExit(f"{args.branch} is the default branch of {repo}; not deleting it")
-        owner = repo.split("/")[0]
-        head = urllib.parse.quote(f"{owner}:{args.branch}", safe=":/")
-        open_prs = http_json("GET", f"{GITHUB_API}/repos/{repo}/pulls?state=open&head={head}", headers)
-        if open_prs:
-            numbers = ", ".join(f"#{pr['number']}" for pr in open_prs)
-            raise SystemExit(f"{args.branch} is the head of open PR {numbers}; close it first")
+        blocker = github_branch_blocker(repo, args.branch, headers)
+        if blocker:
+            raise SystemExit(f"{blocker}; not deleting it")
     http_json("DELETE", f"{GITHUB_API}/repos/{repo}/git/refs/heads/{args.branch}", headers, dry_run=args.dry_run)
     emit(
         "dry run" if args.dry_run else f"deleted {args.branch} from {repo}",
