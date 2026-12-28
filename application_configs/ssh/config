@@ -1,5 +1,5 @@
-# ~/.ssh/config - deployed as a symlink by deploy_configs.py (entry ssh_config
-# in personal_credentials/personal_manifest.yaml; personal machines only).
+# ~/.ssh/config - deployed as a symlink by deploy_configs.py from the overlay
+# manifest of the context that owns the machine.
 #
 # Deliberately machine-neutral: every real Host entry lives in a
 # ~/.ssh/config.d/*.conf fragment deployed by whichever overlay manifest owns
