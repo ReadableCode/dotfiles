@@ -141,6 +141,20 @@ def host_target(host):
     return host.get("hostname") or host.get("name", "")
 
 
+def destination(user, target):
+    """``user@target`` for the ssh command line, or the bare target for a domain account.
+
+    OpenSSH 10 refuses a backslash in a user name given on the command line
+    ("remote username contains invalid characters") but takes it from a
+    ``User`` line in ssh config. So a ``DOMAIN\\user`` host gets only its
+    address here, and the owning context's ``~/.ssh/config.d`` fragment
+    carries a ``Host <address>`` block with that ``User``.
+    """
+    if not user or "\\" in user:
+        return str(target)
+    return "{}@{}".format(user, target)
+
+
 def find_host(hosts, token):
     """The host in this inventory answering to ``token``, or None."""
     wanted = str(token).strip().lower()
@@ -163,9 +177,7 @@ def jump_spec(host, hosts, local_short):
     # Already on the jump machine: it holds the VPN, so the target is direct.
     if local_short and local_short in [short_name(name) for name in host_names(jump)]:
         return ""
-    user = host_user(jump)
-    target = host_target(jump)
-    spec = "{}@{}".format(user, target) if user else str(target)
+    spec = destination(host_user(jump), host_target(jump))
     return shlex.quote("{}:{}".format(spec, jump["port"]) if jump.get("port") else spec)
 
 
@@ -177,9 +189,8 @@ def ssh_command(host, hosts, local_short):
         parts += ["-J", spec]
     if host.get("port"):
         parts += ["-p", str(host["port"])]
-    # Quoted, since the shells eval the line: a domain account (DOMAIN\\user)
-    # otherwise loses its backslash and ssh sends a user that does not exist.
-    parts.append(shlex.quote("{}@{}".format(host_user(host), host_target(host))))
+    # Quoted, since the shells eval the line.
+    parts.append(shlex.quote(destination(host_user(host), host_target(host))))
     return " ".join(parts)
 
 

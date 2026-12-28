@@ -207,8 +207,10 @@ on the desktop (a T3 thread, a console) never had the guard.
 SSH is then up whenever the user is logged in, with the key and no second
 account, and the session is elevated. Each SSH session opens a console window
 on the user's desktop, since sshd runs in that session. The inventory's
-`user` is `azuread\<name>`; `src/ssh_aliases.py` quotes it so the backslash
-survives the shell. Undo: drop the key, then `Set-Service sshd -StartupType
+`user` is `azuread\<name>`. OpenSSH 10 refuses a backslash in a user name on
+the command line, so `src/ssh_aliases.py` gives such a host's alias only its
+address, and the context's `~/.ssh/config.d` fragment holds a `Host <address>`
+block with the `User`. Undo: drop the key, then `Set-Service sshd -StartupType
 Automatic`, start it, and `Unregister-ScheduledTask 'sshd as me'`.
 
 To find where sshd dies, run it in the foreground as the user for one login
