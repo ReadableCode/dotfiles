@@ -47,9 +47,16 @@ and what each hit was. Do not start a thread on a guess.
 
 ## Step 3: the T3 project
 
-Call `t3_project_list` (page through it) and take the project whose workspace
-root is that repo's main checkout. None: ask before creating one with
-`t3_project_create`.
+Look the project up by that repo's main checkout:
+
+```bash
+python3 "$GITDIR/dotfiles/src/t3_state.py" "$GITDIR/<repo>"
+```
+
+It prints one line holding the project's `id`. Never call `t3_project_list`
+for this: it has no filter and returns every project on the machine. "no T3
+project has ... as its workspace root": ask before creating one with
+`t3_project_create`. Any other failure: report what it printed and stop.
 
 Read the repo's default branch and remote:
 

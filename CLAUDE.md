@@ -175,11 +175,13 @@ is the one-paragraph orientation so an agent knows which file to open.
   Removal is `init_worktree.teardown` called once per agreed path, so there is
   one teardown implementation and this tool has no delete of its own. Wrapped
   by `/sweep_worktrees`. Doc: `docs/repo_init_worktree.md`.
-- **`t3_state.py`** — the one reader of T3 Code's private thread state
+- **`t3_state.py`** — the one reader of T3 Code's private state
   (`~/.t3/userdata/statev2.sqlite`, read-only): each worktree's thread and
-  its verdict (`active` / `unsettled` / `settled` / `deleted`). The older
-  `state.sqlite` beside it is frozen, so nothing may read it. Used by
-  `sweep_worktrees.py`.
+  its verdict (`active` / `unsettled` / `settled` / `deleted`), and the
+  project whose workspace root is a folder. The older `state.sqlite` beside
+  it is frozen, so nothing may read it. Used by `sweep_worktrees.py`, and run
+  with a folder by `/spawn_thread_worker` to get that project's id in one
+  line instead of listing every project.
 - **`context_leak_check.py`** — refuses one context's identifiers inside
   another: derives each context's identifiers from its own credentials repo
   (so this file names none), forbids them in every other repo, and forbids
