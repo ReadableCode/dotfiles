@@ -21,6 +21,10 @@ sibling ``<context>_credentials`` repo, so this public file names no client:
   length minimum, and a short one matches case-sensitively. A ``!name``
   line drops a derived name instead (a context token that is an ordinary
   word), matched case-insensitively
+- one word or phrase per line from an optional ``<context>_own_setup.txt``:
+  wording about my own setup (how I reach their network, my machines, my
+  tooling). It identifies no context, so it is not an identifier; it is what
+  must never be added to the client's own repositories
 
 Rules, by the repo being scanned. The line is VISIBILITY, not convenience:
 
@@ -38,6 +42,12 @@ Rules, by the repo being scanned. The line is VISIBILITY, not convenience:
   on purpose. The exemption is safe only because both are private, and it is
   matched on the ``personal_`` name prefix - so a repo that is public must
   never be named ``personal_*``.
+- a client's own repository - one a work context's repos file declares under
+  an org that is not mine: that context's own-setup words are refused in the
+  lines a branch ADDS (its commits past the remote default branch, staged and
+  unstaged edits, new files), in its commit messages, and in PR and ticket
+  text sent there. A line already on their default branch is theirs and is
+  never flagged: rewording it only draws attention to it.
 
 Usage:
   context_leak_check.py                   scan dotfiles + every credentials/dev repo (tracked files)
@@ -61,6 +71,11 @@ CREDENTIALS_SUFFIX = "_credentials"
 PERSONAL_CONTEXT = "personal"
 MIN_IDENTIFIER_LEN = 4
 MAX_FILE_BYTES = 2_000_000
+# The rule name a context's own-setup words are reported under; no context can be called this.
+OWN_SETUP = "own setup"
+NO_BASE = (
+    "no remote default branch here, so what this branch adds cannot be told; run: git remote set-head origin --auto"
+)
 TEXT_SUFFIXES = None  # every tracked file that decodes as UTF-8
 
 
@@ -91,6 +106,32 @@ def _read_yaml_ish_repos(path):
                 continue
             (orgs if key == "org" else names).append(value)
     return names, orgs
+
+
+def _read_repo_orgs(path):
+    """
+    {checkout name: org} for <context>_repos.yaml: an entry's own ``org``, else
+    the ``defaults`` one above the list, else None. Read as loosely as
+    _read_yaml_ish_repos reads it.
+    """
+    default, entries = None, []
+    if not os.path.exists(path):
+        return {}
+    with open(path, "r", encoding="utf-8") as handle:
+        for raw in handle:
+            match = re.match(r"\s*(-\s*)?(name|dir|org):\s*(.+)$", raw.split("#", 1)[0].rstrip())
+            if not match:
+                continue
+            key, value = match.group(2), match.group(3).strip().strip("'\"")
+            if match.group(1):
+                entries.append({"names": [], "org": None})
+            if key == "org" and not entries:
+                default = value
+            elif key == "org":
+                entries[-1]["org"] = value
+            elif entries:
+                entries[-1]["names"].append(value)
+    return {name: entry["org"] or default for entry in entries for name in entry["names"] if name}
 
 
 def _read_hosts(path):
@@ -255,7 +296,8 @@ def derive_contexts(parent=None):
             continue
         cdir = os.path.join(parent, entry)
         identifiers = set(token_variants(context)) | {entry}
-        names, orgs = _read_yaml_ish_repos(os.path.join(cdir, f"{context}_repos.yaml"))
+        repos_file = os.path.join(cdir, f"{context}_repos.yaml")
+        names, orgs = _read_yaml_ish_repos(repos_file)
         identifiers |= set(names)
         identifiers |= {o for o in orgs if o.lower() not in personal_orgs}
         identifiers |= set(_read_hosts(os.path.join(cdir, f"{context}_hosts.json")))
@@ -277,10 +319,20 @@ def derive_contexts(parent=None):
         # the client's own repositories, which naturally carry their own
         # identifiers and are never scanned by default (they are the client's).
         owned = set(names)
+        own_setup, _ = _read_identifier_file(os.path.join(cdir, f"{context}_own_setup.txt"))
+        mine = {entry} | set(dev_repos)
         contexts[context] = {
             "identifiers": identifiers,
             "repos": [entry] + dev_repos,
-            "owned": owned | {entry} | set(dev_repos),
+            "owned": owned | mine,
+            # The client's own repositories: declared here under an org that is not mine.
+            "client_repos": {
+                name
+                for name, org in _read_repo_orgs(repos_file).items()
+                if name not in mine and (not org or org.lower() not in personal_orgs)
+            },
+            # Wording about my own setup, refused in what is added to those repositories.
+            "own_setup": set(own_setup),
             # The context's own provider orgs: a repo under one belongs to it even when no checkout declares it.
             "orgs": {o.lower() for o in orgs if o.lower() not in personal_orgs},
         }
@@ -320,14 +372,28 @@ def checkout_name(repo_dir):
     return os.path.basename(os.path.normpath(repo_dir))
 
 
+def _with_own_setup(rules, owner_info):
+    """The rules for a place that is the client's: the owner's own-setup words join them, when it lists any."""
+    if owner_info.get("own_setup"):
+        rules[OWN_SETUP] = {"identifiers": owner_info["own_setup"]}
+    return rules
+
+
 def forbidden_for_name(name, contexts, org=None):
-    """Which contexts' identifiers may not appear in the repo checked out (or hosted) as ``name``."""
+    """
+    Which contexts' identifiers may not appear in the repo checked out (or
+    hosted) as ``name``. For a client's own repository the owner's own-setup
+    words come too, under the OWN_SETUP key.
+    """
     if name == PERSONAL_CONTEXT or name.startswith(PERSONAL_CONTEXT + "_"):
         return {}
     owner = next((c for c, info in contexts.items() if name in info["owned"]), None)
+    theirs = owner is not None and name in contexts[owner].get("client_repos", ())
     if owner is None and org:
         owner = next((c for c, info in contexts.items() if org.lower() in info.get("orgs", ())), None)
-    return {c: info for c, info in contexts.items() if c != owner}
+        theirs = owner is not None  # under the context's own org, though no checkout declares it
+    rules = {c: info for c, info in contexts.items() if c != owner}
+    return _with_own_setup(rules, contexts[owner]) if theirs else rules
 
 
 def forbidden_for(repo_dir, contexts):
@@ -340,10 +406,12 @@ def forbidden_for_ticket(key, contexts):
     Which contexts may not be named on a Jira ticket or project: every context
     but the one whose ticket prefix it carries (``ACM-12`` or project ``ACM``).
     A key no context claims forbids them all, so an unknown site fails closed.
+    The owner's own-setup words come too: its tracker is the client's place.
     """
     prefix = key.upper().split("-", 1)[0] + "-"
     owner = next((c for c, info in contexts.items() if prefix in info["identifiers"]), None)
-    return {c: info for c, info in contexts.items() if c != owner}
+    rules = {c: info for c, info in contexts.items() if c != owner}
+    return _with_own_setup(rules, contexts[owner]) if owner else rules
 
 
 def text_hits(text, rules, label):
@@ -415,11 +483,75 @@ def read_content(repo_dir, path, staged):
     return _text_or_empty(raw)
 
 
+def _added_from_diff(diff_text):
+    """[(path, line_no, text)] for every added line of a zero-context unified diff."""
+    added, path, line_no, in_hunk = [], None, 0, False
+    for line in diff_text.split("\n"):
+        if line.startswith("diff --git "):
+            path, in_hunk = None, False
+        elif line.startswith("@@"):
+            match = re.match(r"@@ -\S+ \+(\d+)", line)
+            line_no, in_hunk = (int(match.group(1)) if match else 0), True
+        elif not in_hunk:
+            if line.startswith("+++ "):
+                target = line[4:].split("\t", 1)[0]
+                path = None if target == "/dev/null" else target[2:] if target.startswith("b/") else target
+        elif line.startswith("+") and path:
+            added.append((path, line_no, line[1:]))
+            line_no += 1
+    return added
+
+
+def added_lines(repo_dir, staged=False):
+    """
+    [(path, line_no, text)] for every line this checkout adds, or None when
+    that cannot be told. Staged: what the index adds to HEAD (the pre-commit
+    hook). Otherwise what the working tree adds to the remote default branch:
+    the branch's own commits, staged and unstaged edits, and new files not yet
+    added.
+    """
+    diff = ["-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--unified=0"]
+    if staged:
+        result = _git(repo_dir, *diff, "--cached")
+        return _added_from_diff(result.stdout) if result.returncode == 0 else None
+    base = _git(repo_dir, "merge-base", "HEAD", "refs/remotes/origin/HEAD")
+    if base.returncode != 0 or not base.stdout.strip():
+        return None
+    result = _git(repo_dir, *diff, base.stdout.strip())
+    if result.returncode != 0:
+        return None
+    added = _added_from_diff(result.stdout)
+    untracked = _git(repo_dir, "ls-files", "-z", "--others", "--exclude-standard")
+    for path in (p for p in untracked.stdout.split("\0") if p):
+        for line_no, text in enumerate(read_content(repo_dir, path, False).split("\n"), 1):
+            added.append((path, line_no, text))
+    return added
+
+
+def own_setup_hits(repo_dir, words, staged=False):
+    """Own-setup words in the lines this checkout adds; one refusal when those lines cannot be told."""
+    added = added_lines(repo_dir, staged)
+    if added is None:
+        return [("(repo)", 0, OWN_SETUP, "origin/HEAD", NO_BASE)]
+    patterns = [(word, _pattern(word)) for word in sorted(words)]
+    return [
+        (path, line_no, OWN_SETUP, word, text.strip()[:120])
+        for path, line_no, text in added
+        for word, pattern in patterns
+        if pattern.search(text)
+    ]
+
+
 def scan_repo(repo_dir, contexts, staged=False):
-    """[(path, line_no, context, identifier, line_text)] for every forbidden hit."""
+    """
+    [(path, line_no, context, identifier, line_text)] for every forbidden hit:
+    another context's identifier anywhere in the files, and in a client's own
+    repository an own-setup word in the lines this checkout adds.
+    """
     rules = forbidden_for(repo_dir, contexts)
     if not rules:
         return []
+    own_setup = rules.pop(OWN_SETUP, None)
     patterns = [
         (context, ident, _pattern(ident)) for context, info in rules.items() for ident in sorted(info["identifiers"])
     ]
@@ -432,7 +564,23 @@ def scan_repo(repo_dir, contexts, staged=False):
             for context, ident, pattern in patterns:
                 if pattern.search(line):
                     hits.append((path, line_no, context, ident, line.strip()[:120]))
+    if own_setup:
+        hits += own_setup_hits(repo_dir, own_setup["identifiers"], staged)
     return hits
+
+
+def reason(hits):
+    """Why these hits are refused, in the words the fix needs."""
+    kinds = {hit[2] == OWN_SETUP for hit in hits}
+    parts = []
+    if False in kinds:
+        parts.append("another context's identifier must not appear there; describe the pattern generically instead")
+    if True in kinds:
+        parts.append(
+            "nothing about my own setup is added to a client's repo, commit message, PR or ticket; "
+            "leave it out there and keep it in the context's dev repo"
+        )
+    return ". ".join(parts)
 
 
 def commit_message_text(path):
@@ -474,6 +622,18 @@ def report(hits, repo_dir):
         print(f"{os.path.basename(repo_dir)}/{path}:{line_no}: [{context}] {ident!r}: {text}")
 
 
+def print_identifiers(contexts):
+    """What --list shows: every context's derived identifiers, then its own-setup words."""
+    for context, info in contexts.items():
+        print(f"{context} ({', '.join(info['repos'])}):")
+        for ident in sorted(info["identifiers"], key=str.lower):
+            print(f"  {ident}")
+        if info["own_setup"]:
+            print(f"  own setup, refused in what is added to {context}'s own repositories:")
+            for word in sorted(info["own_setup"], key=str.lower):
+                print(f"    {word}")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--repo", help="scan this repo only (default: dotfiles + every credentials/dev repo)")
@@ -488,10 +648,7 @@ def main(argv=None):
     parent = os.path.abspath(args.parent) if args.parent else repo_parent()
     contexts = derive_contexts(parent)
     if args.list:
-        for context, info in contexts.items():
-            print(f"{context} ({', '.join(info['repos'])}):")
-            for ident in sorted(info["identifiers"], key=str.lower):
-                print(f"  {ident}")
+        print_identifiers(contexts)
         return 0
     if not contexts:
         print("context-leak: no work context credentials repos cloned here; nothing to check")
@@ -505,10 +662,7 @@ def main(argv=None):
             hits = scan_repo(repo, contexts, staged=args.staged)
         report(hits, repo)
         if hits:
-            print(
-                f"context-leak: {len(hits)} hit(s) in {os.path.basename(repo)} - another context's identifier "
-                f"must not appear here; describe the pattern generically instead"
-            )
+            print(f"context-leak: {len(hits)} hit(s) in {os.path.basename(repo)} - {reason(hits)}")
             return 1
         return 0
     for repo in default_scan_set(parent, contexts):

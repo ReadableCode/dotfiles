@@ -27,9 +27,10 @@ context's own user-level CLAUDE.md.
 - After a merge I asked for, the PR's head branch goes, remote and local, once
   the PR shows merged. `ticket_pr.py merge-pr` removes the remote one itself
   and says so (`branch_deleted`), so delete only the local one, never with
-  `git push --delete`. When it kept the branch, report its reason. A GitHub
-  branch left by a queued auto-merge goes with `ticket_pr.py delete-branch`
-  once the PR shows merged.
+  `git push --delete`. When it kept the branch, report its reason. A branch
+  left on the remote anyway (a queued GitHub auto-merge, a PR merged in the
+  web UI) goes with `ticket_pr.py delete-branch` once the PR shows merged, on
+  GitHub and Bitbucket alike.
 
 ## Answering versus acting
 

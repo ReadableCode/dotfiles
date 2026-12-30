@@ -223,6 +223,18 @@ is kept and matched case-sensitively, so a two-letter abbreviation catches the
 abbreviation and not a lowercase variable that happens to share its letters.
 A `!name` line in the same file drops a derived name instead, for a context
 token that is also an ordinary word and would flag unrelated text everywhere.
+
+A context can also keep a `<context>_own_setup.txt`: one word or phrase per
+line about my own setup (how I reach their network, my machines, my tooling).
+These identify no context. They are refused in what is added to the client's
+own repositories, meaning the repos that context's file declares under an org
+that is not mine: the lines a branch adds (its commits past the remote default
+branch, staged and unstaged edits, new files), its commit messages, and PR and
+ticket text sent there. A line already on their default branch is theirs and
+is never flagged, since rewording it only draws attention to it. A checkout
+with no `origin/HEAD` is refused, because what the branch adds cannot be told.
+`--list` prints the words.
+
 Then:
 
 - the personal context's own repos (`personal_credentials`, LAN-hosted, and

@@ -1335,6 +1335,69 @@ def test_delete_branch_refuses_default_branch_and_open_pr_head(monkeypatch, caps
     assert not any(method == "DELETE" for method, _ in calls)
 
 
+BB_SOURCE_QUERY = "source.branch.name%3D%22ACME-98%22"
+BB_DESTINATION_QUERY = "destination.branch.name%3D%22ACME-98%22"
+
+
+def _bb_branch_api(monkeypatch, **answers):
+    """A Bitbucket repo whose main branch is master and whose ACME-98 no open PR uses; returns the calls made."""
+    monkeypatch.setenv("BITBUCKET_USER", "me@example.com")
+    monkeypatch.setenv("BITBUCKET_TOKEN", "tok")
+    responses = {
+        "/repositories/ws/slug": {"mainbranch": {"name": "master"}},
+        BB_SOURCE_QUERY: {"values": []},
+        BB_DESTINATION_QUERY: {"values": []},
+        "/refs/branches/ACME-98": None,
+        **answers,
+    }
+    return _record_http(monkeypatch, responses)
+
+
+BB_DELETE_BRANCH = ["delete-branch", "--repo", "bitbucket:ws/slug", "--branch"]
+
+
+def test_delete_branch_bitbucket_deletes_a_branch_no_open_pr_uses(monkeypatch, capsys):
+    # the branch a PR merged in the web UI left behind
+    calls = _bb_branch_api(monkeypatch)
+    ticket_pr.main([*BB_DELETE_BRANCH, "ACME-98"])
+    repo_url = "https://api.bitbucket.org/2.0/repositories/ws/slug"
+    assert [method for method, _url, _payload in calls] == ["GET", "GET", "GET", "DELETE"]
+    assert calls[0][1] == repo_url
+    assert calls[1][1].endswith(BB_SOURCE_QUERY) and calls[2][1].endswith(BB_DESTINATION_QUERY)
+    assert calls[3] == ("DELETE", f"{repo_url}/refs/branches/ACME-98", None)
+    result = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert result == {"repo": "ws/slug", "branch": "ACME-98", "deleted": True}
+
+
+def test_delete_branch_bitbucket_refuses_the_main_branch(monkeypatch, capsys):
+    calls = _bb_branch_api(monkeypatch)
+    with pytest.raises(SystemExit, match="master is the main branch of ws/slug; not deleting it"):
+        ticket_pr.main([*BB_DELETE_BRANCH, "master"])
+    assert [method for method, _url, _payload in calls] == ["GET"]
+
+
+@pytest.mark.parametrize(
+    "answers, reason",
+    [
+        ({BB_SOURCE_QUERY: {"values": [{"id": 98}]}}, "ACME-98 is the source of open PR #98"),
+        ({BB_DESTINATION_QUERY: {"values": [{"id": 99}, {"id": 100}]}}, "the destination of open PR #99, #100"),
+    ],
+)
+def test_delete_branch_bitbucket_refuses_a_branch_an_open_pr_uses(monkeypatch, capsys, answers, reason):
+    calls = _bb_branch_api(monkeypatch, **answers)
+    with pytest.raises(SystemExit, match=reason + "; not deleting it"):
+        ticket_pr.main([*BB_DELETE_BRANCH, "ACME-98"])
+    assert calls and not any(method == "DELETE" for method, _url, _payload in calls)
+
+
+def test_delete_branch_bitbucket_dry_run_reads_and_deletes_nothing(monkeypatch, capsys):
+    monkeypatch.setenv("BITBUCKET_USER", "me@example.com")
+    monkeypatch.setenv("BITBUCKET_TOKEN", "tok")
+    out = _run_cli(["--dry-run", *BB_DELETE_BRANCH, "ACME-98"], monkeypatch, capsys)
+    assert "DELETE https://api.bitbucket.org/2.0/repositories/ws/slug/refs/branches/ACME-98" in out
+    assert json.loads(out.strip().splitlines()[-1]) == {"repo": "ws/slug", "branch": "ACME-98", "deleted": False}
+
+
 def test_delete_branch_on_merge_turns_on_and_off(monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_TOKEN", "t")
     calls = []

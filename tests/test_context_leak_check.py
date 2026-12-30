@@ -234,3 +234,105 @@ def test_outgoing_text_follows_the_target_repo_s_rules(constellation):
     assert leak.outgoing_hits(fields, repo="acmeorg/undeclared", parent=constellation) == []  # the context's own org
     assert leak.outgoing_hits(fields, ticket="ACM-12", parent=constellation) == []  # its own ticket prefix
     assert leak.outgoing_hits(fields, ticket="ZZZ-12", parent=constellation)  # an unclaimed key fails closed
+
+
+# ---------------------------------------------------------------- own-setup words
+
+
+def commit(path, message="c"):
+    subprocess.run(["git", "-C", path, "add", "-A"], check=True)
+    subprocess.run(
+        ["git", "-C", path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", message], check=True
+    )
+
+
+def client_checkout(parent, files):
+    """acme-app as a clone has it: one commit, which the remote default branch points at."""
+    repo = git_repo(os.path.join(parent, "acme-app"), files)
+    commit(repo)
+    subprocess.run(["git", "-C", repo, "update-ref", "refs/remotes/origin/master", "HEAD"], check=True)
+    subprocess.run(
+        ["git", "-C", repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"], check=True
+    )
+    return repo
+
+
+@pytest.fixture
+def own_setup(constellation):
+    write(
+        os.path.join(constellation, "acme_credentials", "acme_own_setup.txt"),
+        "# how I reach them\nclient network\njumpbox\n",
+    )
+    return constellation
+
+
+def test_own_setup_words_are_refused_only_in_what_a_branch_adds_to_the_client_s_repo(own_setup):
+    repo = client_checkout(own_setup, {"README.md": "Reach it over the client network.\n", "app.py": "x = 1\n"})
+    contexts = leak.derive_contexts(own_setup)
+    # the line already on their default branch is theirs: rewording it only draws attention to it
+    assert leak.scan_repo(repo, contexts) == []
+    write(os.path.join(repo, "app.py"), "x = 1\nHOST = 'jumpbox'\n")
+    commit(repo, "on the branch")
+    write(os.path.join(repo, "README.md"), "Reach it over the client network.\n\nOff the Client Network, tunnel.\n")
+    write(os.path.join(repo, "notes.md"), "jumpbox setup\n")
+    hits = leak.scan_repo(repo, contexts)
+    assert sorted((path, line_no, context, word) for path, line_no, context, word, _ in hits) == [
+        ("README.md", 3, "own setup", "client network"),  # unstaged edit
+        ("app.py", 2, "own setup", "jumpbox"),  # committed on the branch
+        ("notes.md", 1, "own setup", "jumpbox"),  # new file, never added
+    ]
+
+
+def test_own_setup_words_apply_to_the_client_s_repos_and_not_to_mine(own_setup):
+    contexts = leak.derive_contexts(own_setup)
+    assert contexts["acme"]["client_repos"] == {"acme-app"}
+    assert "own setup" in leak.forbidden_for_name("acme-app", contexts)
+    assert "own setup" in leak.forbidden_for_name("undeclared", contexts, org="acmeorg")
+    # the context's credentials and dev repos, and a repo it lists under my own org, are mine
+    for name in ("acme_credentials", "acme_dev", "shared-tool"):
+        assert "own setup" not in leak.forbidden_for_name(name, contexts)
+    assert "own setup" not in leak.forbidden_for_name("bravo-site", contexts)  # bravo lists no words
+    assert "own setup" not in leak.forbidden_for_name("dotfiles", contexts)
+
+
+def test_staged_mode_checks_only_the_lines_the_index_adds(own_setup):
+    repo = client_checkout(own_setup, {"README.md": "Reach it over the client network.\n"})
+    write(os.path.join(repo, "a.md"), "jumpbox\n")
+    subprocess.run(["git", "-C", repo, "add", "a.md"], check=True)
+    write(os.path.join(repo, "b.md"), "jumpbox, not staged\n")
+    hits = leak.scan_repo(repo, leak.derive_contexts(own_setup), staged=True)
+    assert [(h[0], h[1], h[3]) for h in hits] == [("a.md", 1, "jumpbox")]
+
+
+def test_a_client_checkout_with_no_remote_default_branch_is_refused(own_setup, capsys):
+    repo = git_repo(os.path.join(own_setup, "acme-app"), {"README.md": "fine\n"})
+    assert leak.main(["--parent", own_setup, "--repo", repo]) == 1
+    out = capsys.readouterr().out
+    assert "git remote set-head origin --auto" in out
+    assert "nothing about my own setup is added to a client's repo" in out
+
+
+def test_own_setup_words_are_refused_in_text_sent_to_the_client(own_setup, tmp_path):
+    fields = {"body": "Tested from off the client network."}
+    hits = leak.outgoing_hits(fields, repo="acmeorg/acme-app", parent=own_setup)
+    assert [(h[2], h[3]) for h in hits] == [("own setup", "client network")]
+    assert [h[3] for h in leak.outgoing_hits(fields, ticket="ACM-12", parent=own_setup)] == ["client network"]
+    assert leak.outgoing_hits(fields, repo="mine/acme_dev", parent=own_setup) == []
+    repo = client_checkout(own_setup, {"README.md": "x\n"})
+    message = write(str(tmp_path / "MSG"), "fix the jumpbox path\n")
+    assert [h[3] for h in leak.scan_message(repo, leak.derive_contexts(own_setup), message)] == ["jumpbox"]
+
+
+def test_list_shows_the_own_setup_words(own_setup, capsys):
+    assert leak.main(["--parent", own_setup, "--list"]) == 0
+    out = capsys.readouterr().out
+    assert "refused in what is added to acme's own repositories" in out and "    jumpbox" in out
+
+
+def test_added_lines_are_read_from_a_zero_context_diff():
+    diff = (
+        "diff --git a/a b.md b/a b.md\n--- a/a b.md\t\n+++ b/a b.md\t\n@@ -3,0 +4,2 @@ heading\n+one\n+++ two\n"
+        "@@ -9 +11 @@\n-old\n+new\n\\ No newline at end of file\n"
+        "diff --git a/gone.md b/gone.md\n--- a/gone.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-bye\n"
+    )
+    assert leak._added_from_diff(diff) == [("a b.md", 4, "one"), ("a b.md", 5, "++ two"), ("a b.md", 11, "new")]

@@ -185,7 +185,10 @@ is the one-paragraph orientation so an agent knows which file to open.
 - **`context_leak_check.py`** — refuses one context's identifiers inside
   another: derives each context's identifiers from its own credentials repo
   (so this file names none), forbids them in every other repo, and forbids
-  any other context's in a work context's own two repos. Also the pre-commit hook
+  any other context's in a work context's own two repos. In a client's own
+  repository it also refuses the context's own-setup words
+  (`<context>_own_setup.txt`) in the lines a branch adds, and in commit
+  messages, PRs and tickets sent there. Also the pre-commit hook
   the overlays deploy into those checkouts. Doc:
   `docs/repo_context_credentials.md`, "Context leak check".
 - **`app_removals.py`** — the app-list twin of `deploy_configs.py prune`:

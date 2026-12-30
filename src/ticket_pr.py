@@ -10,7 +10,7 @@ installed CLIs required. Credentials come from the calling repo's env file:
 Subcommands: create-ticket, get-ticket, search-tickets, add-comment,
 transition-ticket, update-ticket, rank-tickets, create-pr, update-pr, pr-comment, pr-status, rerun-job, job-log,
 dispatch-workflow, workflow-runs, update-branch, request-review, merge-pr, review-queue, pr-diff, pr-review,
-dismiss-review, delete-branch-on-merge, create-repo, archive-repo, repo-visibility, repo-description,
+dismiss-review, delete-branch, delete-branch-on-merge, create-repo, archive-repo, repo-visibility, repo-description,
 activity. get-ticket returns everything on the ticket in one call (fields, description, every
 comment, every attachment downloaded to disk), so a caller
 never has to go to the Jira API on its own; search-tickets runs a JQL query
@@ -208,10 +208,7 @@ def refuse_leaks(fields, repo=None, ticket=None):
         for label, line_no, context, ident, text in hits:
             print(f"{label}:{line_no}: [{context}] {ident!r}: {text}", file=sys.stderr)
         target = repo or ticket
-        raise SystemExit(
-            f"context-leak: refusing to send to {target} - another context's identifier must not appear "
-            f"there; describe the pattern generically instead"
-        )
+        raise SystemExit(f"context-leak: refusing to send to {target} - {leak_checker().reason(hits)}")
 
 
 def emit(human, result):
@@ -1385,10 +1382,23 @@ def delete_merged_head_github(repo, pull, headers):
     return True, None
 
 
-def bb_open_prs_into(repo, branch, headers):
-    """Open Bitbucket PRs whose destination is ``branch``: closing that branch would strand them."""
-    query = urllib.parse.quote(f'state="OPEN" AND destination.branch.name="{branch}"')
+def bb_open_prs(repo, side, branch, headers):
+    """Open Bitbucket PRs whose ``side`` (source or destination) is ``branch``."""
+    query = urllib.parse.quote(f'state="OPEN" AND {side}.branch.name="{branch}"')
     return list(bb_paginate(f"{BITBUCKET_API}/repositories/{repo}/pullrequests?q={query}", headers))
+
+
+def bitbucket_branch_blocker(repo, branch, headers):
+    """Why a Bitbucket branch must stay, or None: the main branch, or one an open PR uses as source or destination."""
+    info = http_json("GET", f"{BITBUCKET_API}/repositories/{repo}", headers)
+    if branch == (info.get("mainbranch") or {}).get("name"):
+        return f"{branch} is the main branch of {repo}"
+    for side in ("source", "destination"):  # deleting a destination branch strands the PRs into it
+        open_prs = bb_open_prs(repo, side, branch, headers)
+        if open_prs:
+            numbers = ", ".join(f"#{pr['id']}" for pr in open_prs)
+            return f"{branch} is the {side} of open PR {numbers}"
+    return None
 
 
 def branch_outcome(branch, deleted, kept_because):
@@ -1544,7 +1554,7 @@ def _merge_pr_bitbucket(args, repo):
     if blockers:
         raise SystemExit(f"PR #{number} cannot merge: {'; '.join(blockers)}")
     branch = pull["source"]["branch"]["name"]
-    dependents = bb_open_prs_into(repo, branch, headers)
+    dependents = bb_open_prs(repo, "destination", branch, headers)  # closing their branch would strand them
     payload = {
         "type": "pullrequest",
         "close_source_branch": not dependents,
@@ -2942,19 +2952,24 @@ def cmd_delete_branch_on_merge(args):
 
 def cmd_delete_branch(args):
     """
-    Delete one branch from a GitHub repo, for the head branch of a PR that was
-    closed or merged. Refuses the repo's default branch and any branch an open
-    PR still uses as its head or base, so it never closes a PR as a side effect.
+    Delete one branch from a GitHub or Bitbucket repo, for the head branch of
+    a PR that was closed or merged: the one merge-pr could not remove, or one a
+    merge in the web UI left behind. Refuses the repo's default branch and any
+    branch an open PR still uses as its head or base, so it never closes a PR
+    as a side effect.
     """
     provider, repo = repo_spec(args.repo)
-    if provider != "github":
-        raise SystemExit("delete-branch is GitHub-only")
-    headers = github_headers()
+    if provider == "bitbucket":
+        headers, blocker_for = bitbucket_headers(), bitbucket_branch_blocker
+        url = f"{BITBUCKET_API}/repositories/{repo}/refs/branches/{urllib.parse.quote(args.branch, safe='/')}"
+    else:
+        headers, blocker_for = github_headers(), github_branch_blocker
+        url = f"{GITHUB_API}/repos/{repo}/git/refs/heads/{args.branch}"
     if not args.dry_run:
-        blocker = github_branch_blocker(repo, args.branch, headers)
+        blocker = blocker_for(repo, args.branch, headers)
         if blocker:
             raise SystemExit(f"{blocker}; not deleting it")
-    http_json("DELETE", f"{GITHUB_API}/repos/{repo}/git/refs/heads/{args.branch}", headers, dry_run=args.dry_run)
+    http_json("DELETE", url, headers, dry_run=args.dry_run)
     emit(
         "dry run" if args.dry_run else f"deleted {args.branch} from {repo}",
         {"repo": repo, "branch": args.branch, "deleted": not args.dry_run},
@@ -3191,7 +3206,7 @@ def build_parser():
     delete_on_merge.set_defaults(func=cmd_delete_branch_on_merge)
 
     delete_branch = sub.add_parser(
-        "delete-branch", help="delete a closed or merged PR's head branch from a GitHub repo"
+        "delete-branch", help="delete a closed or merged PR's head branch from a GitHub or Bitbucket repo"
     )
     delete_branch.add_argument("--repo", help="owner/name (default: parsed from origin remote)")
     delete_branch.add_argument("--branch", required=True, help="branch name, slashes and all")
